@@ -12,7 +12,7 @@ public sealed record Clearance(int Left,int Right,int Up,int Down);
 public sealed record SceneRoute(PixelPoint Origin, PixelPoint? Target, Clearance ClearPixels,
     SurfaceRoute? Surface, OpenRoute? Open);
 
-public sealed class RouteMap
+public sealed partial class RouteMap
 {
     private const int Tile=4;
     public int Width { get; }

@@ -89,6 +89,21 @@ foreach (var point in path.Waypoints) Console.WriteLine(point);
   be null or a high-scoring exploratory path. Verify a winning path by replay
   before changing the authoritative state.
 
+## Strategic exploration
+
+Call `map.Discover(origin, attempts, radius)` to propose places to
+investigate. Supply failed `StrategyAttempt` values from one state in
+chronological order. Methods are host-defined strings. Choose a positive
+pixel radius and optionally supply an exclusion predicate for known
+interface or pointer locations. The result gives candidate positions,
+evidence types, nearby approach cells and path lengths in grid steps.
+Treat these as spatial hypotheses requiring validation in the host.
+
+`Exploration.Stalled(attempts, radius)` identifies the latest method
+repeated within the radius on both axes. The host chooses how to revise
+its plan and when to reset history. No game-specific objects or goals
+are built into these functions.
+
 ## Route contract
 
 Pass three ordered, row-major colour buffers of the same size, with dimensions

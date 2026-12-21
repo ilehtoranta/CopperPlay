@@ -27,6 +27,16 @@ public sealed class ConsequenceTests
         return s;
     }
 
+    [Fact]
+    public void RecoveryRespectsReducedDepthAfterResume()
+    {
+        var s=Sequence(1);
+        int parent=s.Next(Limits with {Depth=2},out var retry);
+        Assert.NotNull(retry);
+        Assert.True(s.Positions[parent].Depth<2);
+        Assert.Equal("recover at earlier fork",retry.Reason);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(-1)]

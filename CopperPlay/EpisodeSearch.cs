@@ -30,6 +30,8 @@ public sealed record TrialResult(Observation After, string[] Compared, string[] 
 public sealed record Position<T>(int Parent, Experiment<T>? Action, TrialResult Result,
     string[] Effects, int Depth, int Time, string Reason)
 {
+    // Surveyed menu awaiting advice. Only Choices is available for expansion.
+    public Experiment<T>[]? PendingChoices { get; set; }
     public Experiment<T>[]? Choices { get; set; }
     public SpatialPlan[] Routes { get; set; } = [];
     public OutcomeModel? PriorForecast { get; init; }
@@ -233,7 +235,7 @@ public sealed partial class EpisodeSearch<T>
         var consequences=Consequences();
         bool followRetry=tip.Reason==RecoveryReason && consequences.Any(f=>
             f.Observed==Positions.Count-1 && f.Direction>0);
-        if(Recover(consequences,children) is {} retry)
+        if(Recover(limits.Depth,consequences,children) is {} retry)
         {
             request=retry;
             return retry.Parent;

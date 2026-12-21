@@ -109,7 +109,7 @@ public sealed partial class EpisodeSearch<T>
         return facts.ToArray();
     }
 
-    private ExperimentRequest<T>? Recover(Consequence[] facts,ILookup<int,Position<T>> children)
+    private ExperimentRequest<T>? Recover(int maxDepth,Consequence[] facts,ILookup<int,Position<T>> children)
     {
         int tip=Positions.Count-1;
         // A lazy survey can reveal the loss after another branch has
@@ -126,7 +126,7 @@ public sealed partial class EpisodeSearch<T>
         {
             var fork=Positions[j];
             if(fork.Review!=null || fork.Result.SceneChange) break;
-            if(fork.Choices==null || children[j].Any(c=>c.Reason==RecoveryReason)) continue;
+            if(fork.Depth>=maxDepth || fork.Choices==null || children[j].Any(c=>c.Reason==RecoveryReason)) continue;
             var alternative=fork.Choices.Where(a=>!a.RestoresControl &&
                 !children[j].Any(c=>SameIntent(a,c.Action!)))
                 .OrderByDescending(a=>a.Control!=failed.Control || a.Target!=failed.Target)

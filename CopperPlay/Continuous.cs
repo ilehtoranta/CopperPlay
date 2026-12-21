@@ -21,7 +21,7 @@ public sealed partial class EpisodeSearch<T>
         if(same)
         {
             if(Progress(index)<0 || !responsive && prev!.Fields>pulse)
-                return new(Math.Max(pulse,prev!.Fields/2),-1,"shorten");
+                return new(Math.Clamp(prev!.Fields/2,pulse,limit),-1,"shorten");
             if(responsive)
             {
                 // Leave a chance to correct an accumulating open-loop run.

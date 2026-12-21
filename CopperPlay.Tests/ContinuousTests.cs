@@ -5,6 +5,14 @@ namespace CopperPlay.Tests;
 public sealed class ContinuousTests
 {
     static readonly Observation Empty=new([],["end"],"");
+    [Fact]
+    public void ShortenedHoldRespectsReducedDeviceLimit()
+    {
+        var s=EpisodeSearch<int>.Start(Empty);
+        int i=Apply(s,0,"a",100,false);
+        Assert.Equal(new ControlWindow(35,-1,"shorten"),s.Window(i,"pad","a",["a"],10,35));
+    }
+
     static int Apply(EpisodeSearch<int> s,int parent,string name,int fields,bool moved=true,bool scene=false)
     {
         var input=new Experiment<int>("pad",name,fields.ToString(),[fields]){ Hold=new(fields,name.Split('+')) };

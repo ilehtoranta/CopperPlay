@@ -3,7 +3,19 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <IsPackable>false</IsPackable>
-    <Description>Deterministic bounded search and raster route analysis for simulation hosts.</Description>
+    <PackageId>CopperPlay</PackageId>
+    <Version>0.1.0-dev.1</Version>
+    <Authors>Ilkka Lehtoranta</Authors>
+    <Description>Deterministic planning, control learning and trajectory evaluation for simulation hosts.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/ilehtoranta/CopperPlay.git</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/ilehtoranta/CopperPlay</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
+  <ItemGroup>
+    <None Update="README.md;NAVIGATION.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
 </Project>

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="CopperPlay/CopperPlay.csproj" />
+  <Project Path="CopperPlay.Tests/CopperPlay.Tests.csproj" />
+</Solution>

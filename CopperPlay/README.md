@@ -14,17 +14,11 @@ dotnet build CopperPlay/CopperPlay.csproj -c Release
 dotnet test CopperPlay.Tests/CopperPlay.Tests.csproj -c Release
 ```
 
-The test project uses .NET 10. The library targets .NET 8. In another .NET 8+
-application, use a project reference to CopperPlay.csproj or place the Release
-DLL beside the consuming project and add this item group.
+The test project uses .NET 10. Hosts can reference the packed .NET 8 library with an exact version.
 
-```xml
-<ItemGroup>
-  <Reference Include="CopperPlay">
-    <HintPath>CopperPlay.dll</HintPath>
-  </Reference>
-</ItemGroup>
-```
+~~~xml
+<ItemGroup><PackageReference Include="CopperPlay" Version="[0.1.0-dev.1]" /></ItemGroup>
+~~~
 
 ## Example
 

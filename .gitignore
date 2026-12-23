@@ -1,0 +1,13 @@
+bin/
+obj/
+artifacts/
+.vs/
+TestResults/
+*.user
+*.game-longplay
+*.skills/
+*.rom
+*.adf
+*.zip
+*.nupkg
+*.snupkg

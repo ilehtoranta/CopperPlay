@@ -3,7 +3,7 @@ namespace CopperPlay;
 // Progress is an absolute measurement, never a reward for repeatedly crossing a boundary.
 // A failure key describes an observed outcome, not a diagnosis of a software defect.
 public sealed record ColdEvidence(string State, double Progress = 0, string? Failure = null, bool Goal = false,
-    bool SuspectedStall = false);
+    bool SuspectedStall = false, string? Concern = null);
 public sealed record ColdStep<T>(T Input, string Picture);
 public sealed record ColdFailure<T>(string Kind, string State, int Count, int Example,
     int Rewind, ColdStep<T>[] Reproduction, int[] Alternatives);
@@ -66,7 +66,7 @@ public sealed class ColdSearch<T>
         preferred=-1;
         if(evidence.Failure!=null || evidence.SuspectedStall)
         {
-            string kind=evidence.Failure ?? "possible stall";
+            string kind=evidence.Failure ?? evidence.Concern ?? "possible stall";
             var key=(kind,evidence.State);
             if(!failures.TryGetValue(key,out var cases)) failures.Add(key,cases=[]);
             cases.Add(id);
@@ -96,6 +96,22 @@ public sealed class ColdSearch<T>
 
     private static bool Quiet(Position<T> p) => p.Effects.Length==0 &&
         p.Result.Activation.Length==0 && !p.Result.SceneChange;
+
+    public ColdEvidence Interpret(int id,OutcomeReading reading)
+    {
+        var node=tree.Positions[id];
+        bool suspect=reading.Kind==OutcomeKind.PossibleDeath;
+        bool stalled=reading.Kind==OutcomeKind.Unknown && node.Depth>=2 && Quiet(node) &&
+            Quiet(tree.Positions[node.Parent]) && node.Action!.Control!="wait";
+        string? failure=reading.Kind switch
+        {
+            OutcomeKind.Death=>"death",
+            OutcomeKind.Defeat=>"defeat",
+            _=>null
+        };
+        return new(node.Result.Pictures[^1],reading.Progress,failure,reading.Kind==OutcomeKind.Victory,
+            suspect || stalled,suspect ? "possible death" : null);
+    }
 
     // A matched omission filters passive animations and ticking clocks. Count distinct
     // effects along this path only. Unresponsive branches remain available for delayed effects.

@@ -39,6 +39,14 @@ public sealed class RecoveryPace
     private readonly Queue<byte[]> recent=new();
     private double deficit;
     public int Extra {get;private set;}
+    // Realignment invalidates the consecutive-view window, but it does
+    // not replenish this attempt's allowance for slower movement.
+    public void Realign()
+    {
+        recent.Clear();
+        deficit=0;
+    }
+
     public int Adjust(PerformanceMemory route,DemonstrationPolicy policy,int next,byte[] view,long? reading)
     {
         var input=route.Steps[next].Input;

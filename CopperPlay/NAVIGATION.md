@@ -375,7 +375,7 @@ the confirmed outcome of an independent verification. It retains at most
 512 observations and rejects duplicate evidence. It does not contain input
 names, pixel data, durations, routes or game-specific tactics. It estimates
 a cautious preference only after evidence from at least two other games,
-weighting games equally. The active game is excluded. It breaks a tie
+weighting games equally. The active game is excluded. Where the mechanical scope includes a device or firmware configuration, use the same verified title-level ProcedureScope across configurations. It breaks a tie
 between exploration candidates after current-game evidence, never bypasses
 a local response check, and measures repeatable response discovery, not
 completion of a game goal.

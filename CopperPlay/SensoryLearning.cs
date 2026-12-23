@@ -135,6 +135,8 @@ public sealed class Navigation
     // must not make any physical input look as if it was tried in a new game.
     public SkillMemory LocalMemory {get;init;}=new();
     public string? GameScope {get;init;}
+    // A title-level identity can be shared across control configurations.
+    public string? ProcedureScope {get;init;}
     public GeneralLearningMemory GeneralMemory {get;set;}=new();
 
     public LearningProcedure ProcedureFor(Motor control)
@@ -211,8 +213,8 @@ public sealed class Navigation
             // selection counts cannot stand in for observations of this physical
             // device in the current navigation. A prior may break a tie in favour
             // of a predicted effect; it cannot demote an untested input.
-            var procedurePreferences=GameMemoryScope.Valid(GameScope) && GeneralMemory.Observations.Count>0 ?
-                Enum.GetValues<LearningProcedure>().ToDictionary(p=>p,p=>GeneralMemory.Preference(GameScope,p)) : null;
+            var procedurePreferences=GameMemoryScope.Valid(ProcedureScope??GameScope) && GeneralMemory.Observations.Count>0 ?
+                Enum.GetValues<LearningProcedure>().ToDictionary(p=>p,p=>GeneralMemory.Preference(ProcedureScope??GameScope,p)) : null;
             return choices
                 .OrderByDescending(c=>LocalMemory.Predict(now,Trace,c.Input).Uncertainty+
                     LocalMemory.Improvement.GetValueOrDefault(c.Input.ToString())-

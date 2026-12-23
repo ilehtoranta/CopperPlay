@@ -4,7 +4,18 @@ namespace CopperPlay;
 // reversible reading. Ambiguous displays fall back to visual tracking.
 public sealed record PaceTrace(Indicator Gauge,long?[] Values)
 {
-    public long? Read(Indicator[] readings)=>readings.FirstOrDefault(b=>VisualMemory.SameField(Gauge,b))?.Value;
+    public int Extent=>Gauge.Kind=="vertical" ? Gauge.Height : Gauge.Width;
+    public long? Read(Indicator[] readings)
+    {
+        long? value=null;
+        foreach(var b in readings)
+            if(VisualMemory.SameField(Gauge,b))
+            {
+                if(value!=null || b.Missing!=0 || b.Value<0 || b.Value>Extent) return null;
+                value=b.Value;
+            }
+        return value;
+    }
 
     public static PaceTrace? Learn(IReadOnlyList<Indicator[]> samples)
     {
@@ -12,15 +23,15 @@ public sealed record PaceTrace(Indicator Gauge,long?[] Values)
         PaceTrace? best=null;
         foreach(var gauge in samples.SelectMany(s=>s).DistinctBy(b=>(b.Kind,b.X,b.Y,b.Width,b.Height)))
         {
-            if(gauge.Width<16 || gauge.Kind is not ("horizontal" or "vertical")) continue;
+            if((gauge.Kind=="vertical" ? gauge.Height : gauge.Width)<16 || gauge.Kind is not ("horizontal" or "vertical")) continue;
             var trace=new PaceTrace(gauge,new long?[samples.Count]);
             for(int i=0;i<samples.Count;i++) trace.Values[i]=trace.Read(samples[i]);
             var values=trace.Values.OfType<long>().ToArray();
             if(values.Length<.75*samples.Count || values.Distinct().Count()<5 || values.Min()<0 ||
-               values.Max()>gauge.Width || values.Max()-values.Min()<gauge.Width*.08) continue;
+               values.Max()>trace.Extent || values.Max()-values.Min()<trace.Extent*.08) continue;
             var changes=values.Zip(values.Skip(1),(x,y)=>y-x).ToArray();
             if(changes.Count(d=>d<0)<2 || changes.Count(d=>d>0)<2 ||
-               changes.Count(d=>Math.Abs(d)>gauge.Width*.4)>changes.Length*.1) continue;
+               changes.Count(d=>Math.Abs(d)>trace.Extent*.4)>changes.Length*.1) continue;
             if(best!=null && !VisualMemory.SameField(best.Gauge,gauge)) return null;
             best=trace;
         }

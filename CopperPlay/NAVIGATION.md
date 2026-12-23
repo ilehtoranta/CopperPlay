@@ -791,3 +791,33 @@ RecoveryClock, RecoveryPace and RouteAlignment preserve the timing offset,
 spent allowances and recent views across checkpoints. The host saves these
 with the demonstration cursor and any remaining input segments. Never
 replace a published package in place.
+
+### Learning from partial runs
+
+NearMiss uses repeated input combinations from earlier runs that reached shared
+visual landmarks sooner. During practice it compares short substitutions for a
+held input on private snapshots. The original and alternative get equal time,
+including a common follow-up that checks for delayed losses. A rising visual
+gauge is only a pace proxy. Scene disagreement or missing evidence can veto a
+change. The follow-up is never queued for execution.
+
+SustainedPace integrates a relative gauge reading between samples using
+elapsed emulated fields. NearMiss checks each promising pulse under the
+same follow-up, ranking by the mean over the combined window with a scene
+error penalty. AvoidableFields estimates how many fields of movement the
+original lost at the winning branch's mean pace. This estimate uses the raw
+means before the penalty. It is unavailable without an accepted alternative.
+
+PaceWindow groups adjacent identical controls and pointer deltas. It reports
+the rolling mean and the current hold's mean, entry and exit as fractions
+of the gauge extent. LostFieldsAtEntry is the duration multiplied by the
+positive fractional drop in mean pace from entry. Zero entry leaves the
+estimate undefined. A missing reading breaks the integration window.
+PaceReader can recover a transparent fill against changing scenery using
+colours from prior clean frames. Practice branches cannot train the reader.
+
+PaceMemory keeps up to 64 corrections. One observation authorizes reuse at an
+exact match. Transfer within the section requires two distinct matching sources
+that agree on the pulse, with similar recent motion and gauge readings. Forward
+execution uses stored evidence without rewinds. These local comparisons do
+not certify a checkpoint or replace independent outcome verification.

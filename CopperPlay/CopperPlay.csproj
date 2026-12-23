@@ -4,7 +4,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>CopperPlay</PackageId>
-    <Version>0.1.0-dev.1</Version>
+    <Version>0.1.0</Version>
+    <PackageVersion>0.1.0</PackageVersion>
+    <PackageReleaseNotes>First standalone release with bounded search, visual navigation, trajectory learning and recovery.</PackageReleaseNotes>
+    <PackageTags>simulation;planning;navigation;control;learning;games</PackageTags>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <Authors>Ilkka Lehtoranta</Authors>
     <Description>Deterministic planning, control learning and trajectory evaluation for simulation hosts.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

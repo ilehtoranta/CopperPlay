@@ -785,8 +785,8 @@ reciprocal correction before the controller can transfer it without a close
 appearance match. This fallback requires the same demonstrated baseline
 on both sides of the disturbance and still rejects unknown scenes.
 
-Use a separate development package with CopperPlayBoundaryVersion set to
-its exact version and CopperPlayAdaptiveRecovery=true in CopperScreen.
+CopperPlay 0.3.0 supports checkpoint recovery and sustained pace.
+CopperScreen enables both with its default 0.3.0 package reference.
 RecoveryClock, RecoveryPace and RouteAlignment preserve the timing offset,
 spent allowances and recent views across checkpoints. The host saves these
 with the demonstration cursor and any remaining input segments. Never

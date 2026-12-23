@@ -4,9 +4,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>CopperPlay</PackageId>
-    <Version>0.2.0</Version>
-    <PackageVersion>0.2.0</PackageVersion>
-    <PackageReleaseNotes>Explore from a cold start, investigate failures, verify replay outcomes and compare progress against matched controls.</PackageReleaseNotes>
+    <Version>0.3.0</Version>
+    <PackageVersion>0.3.0</PackageVersion>
+    <PackageReleaseNotes>Resume adaptive recovery across checkpoints, measure sustained pace and learn from partial runs.</PackageReleaseNotes>
     <PackageTags>simulation;planning;navigation;control;learning;games</PackageTags>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>

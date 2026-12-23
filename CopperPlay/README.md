@@ -3,9 +3,9 @@
 CopperPlay is a .NET 8 class library for deterministic planning in simulation hosts.
 It has no package or project dependencies. The host owns the simulator, actions,
 observations, scoring and any final commit. The DLL performs no file, network,
-emulator or remote model operations. See [Learning navigation](https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.2.0/CopperPlay/NAVIGATION.md) for the local sensory model and offline evaluation.
+emulator or remote model operations. See [Learning navigation](https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.3.0/CopperPlay/NAVIGATION.md) for the local sensory model and offline evaluation.
 
-See [cold search and outcome recognition](https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.2.0/ColdSearch.md) for the experimental replay workflow.
+See [cold search and outcome recognition](https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.3.0/ColdSearch.md) for the experimental replay workflow.
 
 ## Build and reference
 
@@ -19,7 +19,7 @@ dotnet test CopperPlay.Tests/CopperPlay.Tests.csproj -c Release
 The test project uses .NET 10. Hosts can reference the packed .NET 8 library with an exact version.
 
 ~~~xml
-<ItemGroup><PackageReference Include="CopperPlay" Version="[0.2.0]" /></ItemGroup>
+<ItemGroup><PackageReference Include="CopperPlay" Version="[0.3.0]" /></ItemGroup>
 ~~~
 
 ## Example

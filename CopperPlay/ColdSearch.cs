@@ -1,0 +1,202 @@
+namespace CopperPlay;
+
+// Progress is an absolute measurement, never a reward for repeatedly crossing a boundary.
+// A failure key describes an observed outcome, not a diagnosis of a software defect.
+public sealed record ColdEvidence(string State, double Progress = 0, string? Failure = null, bool Goal = false,
+    bool SuspectedStall = false);
+public sealed record ColdStep<T>(T Input, string Picture);
+public sealed record ColdFailure<T>(string Kind, string State, int Count, int Example,
+    int Rewind, ColdStep<T>[] Reproduction, int[] Alternatives);
+public sealed record ColdReplay(int Matched, bool Exact, bool Completed);
+
+// Each position is an exact restorable input prefix. Visual aliases affect priority only.
+public sealed class ColdSearch<T>
+{
+    private readonly EpisodeSearch<T> tree;
+    private readonly List<ColdEvidence> observations = [];
+    private readonly List<double> peaks = [];
+    private readonly List<int> visits = [], losses = [], children = [];
+    private readonly Dictionary<string,int> seen = new();
+    private readonly Dictionary<(string,string,string),int> attempts = new();
+    private readonly Dictionary<(string Control,string Target,string Timing),int> unresponsive = new();
+    private readonly Dictionary<(string State,string Control,string Target,string Timing),int> risks = new();
+    private readonly Dictionary<(string Kind,string State),List<int>> failures = new();
+    private readonly Dictionary<int,int> rewind = new();
+    private readonly HashSet<int> closed = [];
+    private int preferred = -1;
+    public int Best { get; private set; }
+    public IReadOnlyList<ColdEvidence> Evidence => observations.AsReadOnly();
+
+    public ColdSearch(EpisodeSearch<T> episode, ColdEvidence origin)
+    {
+        tree = episode;
+        Record(0,origin);
+    }
+
+    private static (string,string,string,string) Key(ColdEvidence e, Experiment<T> a) =>
+        (e.State,a.Control,a.Target,a.Timing);
+
+    // Also accepts an archived tree in insertion order. No other session's experience is used.
+    public void Record(int id, ColdEvidence evidence)
+    {
+        if(id!=observations.Count || id>=tree.Positions.Count || string.IsNullOrWhiteSpace(evidence.State)
+            || !double.IsFinite(evidence.Progress) || ((evidence.Failure!=null || evidence.SuspectedStall) && evidence.Goal))
+            throw new ArgumentException("Expected one consistent observation per new position.");
+        var node=tree.Positions[id];
+        int parent=node.Parent;
+        if(id==0 ? parent!=-1 : parent<0 || parent>=id || node.Action==null ||
+            node.Action.Inputs.Length==0 || node.Action.Inputs.Length!=node.Result.Pictures.Length ||
+            Terminal(parent) || observations[parent].Goal)
+            throw new ArgumentException("Invalid branch.");
+        observations.Add(evidence);
+        peaks.Add(id==0 ? evidence.Progress : Math.Max(peaks[parent],evidence.Progress));
+        visits.Add(0);
+        losses.Add(0);
+        children.Add(0);
+        seen[evidence.State]=seen.GetValueOrDefault(evidence.State)+1;
+        if(id==0) return;
+        children[parent]++;
+        var a=node.Action!;
+        var intentKey=(a.Control,a.Target,a.Timing);
+        attempts[intentKey]=attempts.GetValueOrDefault(intentKey)+1;
+        if(Quiet(node) && evidence.Progress<=observations[parent].Progress)
+            unresponsive[intentKey]=unresponsive.GetValueOrDefault(intentKey)+1;
+        else unresponsive.Remove(intentKey);
+        for(int p=parent;p>=0;p=tree.Positions[p].Parent) visits[p]++;
+        preferred=-1;
+        if(evidence.Failure!=null || evidence.SuspectedStall)
+        {
+            string kind=evidence.Failure ?? "possible stall";
+            var key=(kind,evidence.State);
+            if(!failures.TryGetValue(key,out var cases)) failures.Add(key,cases=[]);
+            cases.Add(id);
+            // Start near the symptom. Recurrent failures test earlier decisions, even
+            // when the intervening actions appeared to improve the objective.
+            int distance=1 << Math.Min(20,cases.Count-1);
+            int child=id;
+            for(int i=0;i<distance && child>0;i++)
+            {
+                var edge=tree.Positions[child];
+                preferred=edge.Parent;
+                var intent=Key(observations[preferred],edge.Action!);
+                risks[intent]=risks.GetValueOrDefault(intent)+1;
+                child=preferred;
+            }
+            rewind[id]=preferred;
+            for(int p=parent;p>=0;p=tree.Positions[p].Parent) losses[p]++;
+            return;
+        }
+        var best=observations[Best];
+        if((evidence.Goal && !best.Goal) || (evidence.Goal==best.Goal &&
+           (evidence.Progress>best.Progress || evidence.Progress==best.Progress && node.Time<tree.Positions[Best].Time)))
+            Best=id;
+    }
+
+    private bool Terminal(int i) => observations[i].Failure!=null;
+
+    private static bool Quiet(Position<T> p) => p.Effects.Length==0 &&
+        p.Result.Activation.Length==0 && !p.Result.SceneChange;
+
+    // A matched omission filters passive animations and ticking clocks. Count distinct
+    // effects along this path only. Unresponsive branches remain available for delayed effects.
+    public void Observe(int id, ColdEvidence? outcome = null)
+    {
+        if(outcome!=null) { Record(id,outcome); return; }
+        var path=tree.Route(id).ToArray();
+        var node=path[^1];
+        var effects=path.SelectMany(p=>p.Effects).Distinct().Count();
+        bool inert=path.Length>=2 && path.TakeLast(2).All(Quiet) && node.Action!.Control!="wait";
+        string state=node.Result.Pictures[^1];
+        Record(id,new(state,effects,SuspectedStall:inert));
+    }
+
+    public ExperimentRequest<T>? Next(EpisodeLimits limits, Func<int,Experiment<T>[]> survey)
+    {
+        if(observations.Count!=tree.Positions.Count) throw new InvalidOperationException("Missing evidence.");
+        if(tree.Limit(limits)!=null || observations[Best].Goal || observations[0].Failure!=null) return null;
+        // A periodic least-visited pass gives low-scoring detours a chance.
+        bool explore=observations.Count%5==0;
+        double Priority(int i)
+        {
+            var e=observations[i];
+            double score=.6*e.Progress+.4*peaks[i];
+            double curiosity=1.0/seen[e.State]+1.0/(1+visits[i]);
+            return explore ? curiosity : score+curiosity-.35*children[i]-.5*losses[i]/(1+visits[i])
+                -.25*Plateau(i)
+                -(e.SuspectedStall ? 1 : 0);
+        }
+        int Plateau(int i)
+        {
+            int count=0;
+            while(i>0 && count<6)
+            {
+                int parent=tree.Positions[i].Parent;
+                if(peaks[i]>peaks[parent]) break;
+                count++;
+                i=parent;
+            }
+            return count;
+        }
+        var candidates=Enumerable.Range(0,observations.Count)
+            .Where(i=>!closed.Contains(i) && observations[i].Failure==null && tree.Positions[i].Depth<limits.Depth)
+            .OrderByDescending(i=>i==preferred).ThenByDescending(Priority).ThenBy(i=>children[i]).ThenByDescending(i=>i);
+        foreach(int i in candidates)
+        {
+            var n=tree.Positions[i];
+            var choices=n.Choices ??= survey(i);
+            if(tree.Limit(limits)!=null) return null;
+            var tried=tree.Positions.Where(p=>p.Parent==i).Select(p=>Key(observations[i],p.Action!)).ToHashSet();
+            // Sample a passive interval when multiple controls appear unresponsive.
+            bool passive=unresponsive.Count>=2 && observations[i].Progress==observations[0].Progress;
+            var next=choices.Where(a=>a.Inputs.Length>0 && !tried.Contains(Key(observations[i],a)))
+                .OrderBy(a=>risks.GetValueOrDefault(Key(observations[i],a)))
+                .ThenBy(a=>unresponsive.GetValueOrDefault((a.Control,a.Target,a.Timing)))
+                .ThenByDescending(a=>passive && a.Control=="wait")
+                .ThenBy(a=>explore || Plateau(i)>0 ? attempts.GetValueOrDefault((a.Control,a.Target,a.Timing)) : 0)
+                .FirstOrDefault();
+            if(next!=null)
+                return new(i,next,i==preferred ? "investigate failure" : explore ? "explore" : "extend progress");
+            closed.Add(i);
+        }
+        return null;
+    }
+
+    public ColdStep<T>[] Route(int id)
+    {
+        if((uint)id>=(uint)observations.Count) throw new ArgumentOutOfRangeException(nameof(id));
+        return tree.Route(id).SelectMany(p=>p.Action!.Inputs.Zip(p.Result.Pictures,
+            (a,picture)=>new ColdStep<T>(a,picture))).ToArray();
+    }
+
+    public IEnumerable<ColdFailure<T>> Archive()
+    {
+        foreach(var (key,cases) in failures)
+        {
+            int id=cases.MinBy(i=>tree.Positions[i].Time);
+            int fork=cases.Select(i=>rewind[i]).Where(i=>IsAncestor(i,id))
+                .MinBy(i=>tree.Positions[i].Depth);
+            int[] alternatives=Enumerable.Range(1,observations.Count-1)
+                .Where(i=>tree.Positions[i].Parent==fork && observations[i].Failure==null && !observations[i].SuspectedStall &&
+                    !IsAncestor(i,id)).ToArray();
+            yield return new(key.Kind,key.State,cases.Count,id,fork,Route(id),alternatives);
+        }
+    }
+
+    private bool IsAncestor(int candidate,int id)
+    {
+        for(;id>=0;id=tree.Positions[id].Parent) if(candidate==id) return true;
+        return false;
+    }
+
+    // replay must start a fresh copy at the origin and advance continuously.
+    public ColdReplay Verify(int id, Func<T[],IEnumerable<string>> replay, Func<bool> confirmGoal)
+    {
+        var path=Route(id);
+        using var pictures=replay(path.Select(s=>s.Input).ToArray()).GetEnumerator();
+        for(int i=0;i<path.Length;i++)
+            if(!pictures.MoveNext() || string.IsNullOrEmpty(path[i].Picture) || pictures.Current!=path[i].Picture)
+                return new(i,false,false);
+        bool exact=!pictures.MoveNext();
+        return new(path.Length,exact,exact && observations[id].Goal && confirmGoal());
+    }
+}

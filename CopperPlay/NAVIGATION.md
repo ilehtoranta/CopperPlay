@@ -758,3 +758,28 @@ errors, especially if timing changed.
 For diagnostics, --offline-drift takes an opening, ROM, disk, new directory,
 policy file and recording. It checks the replay against the journal and
 writes images and trace.jsonl for comparing pace across runs.
+
+## Learning short control sequences
+
+SequenceExperiment.Candidates mines adjacent two-to-four-phase windows from
+recent observations, at most 120 active fields plus a bounded neutral
+settling tail. A sequence is not an entire playthrough. SequenceExperiment.Run
+requires the host to evaluate the candidate, neutral input, reverse order,
+and each distinct held-control combination alone, from the same private
+anchor and over exactly the same elapsed fields. The host supplies a
+game-scoped objective metric, signed progress and safety from actual
+observations, phase features and a deterministic final digest. Identical
+final digests with contradictory grades invalidate the evidence. Neither
+camera movement nor score alone establishes a safe landing or goal.
+
+SequenceMemory retains bounded matched evidence per game and metric. Only a
+positive margin over every safe control in two training and two distinct
+validation starts promotes a sequence. An unsafe or inferior result blocks
+promotion; repeated identical anchors are not independent samples. Recall
+also requires similar observed context. SequenceExecution checks the
+current attempt identity, safety and expected phase observation before
+each next action, aborting rather than continuing on reset or drift.
+
+The host owns the branching, outcome evaluation and attempt identity:
+CopperPlay does not claim that a universal image-only safety/progress
+classifier or live sequence controller has already been validated.

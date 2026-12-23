@@ -89,6 +89,8 @@ public sealed class InteractionMemory
     public void Learn(InteractionEvidence e)
     {
         if(!Valid(e)) throw new InvalidDataException("Invalid interaction evidence.");
+        if(!ProgressMeasurement.Separates(e.Values)) return;
+        Trials.RemoveAll(t=>!ProgressMeasurement.Separates(t.Values));
         if(Trials.Any(t=>t.Source==e.Source && t.Scope==e.Scope &&
             Key(t.First)==Key(e.First) && Key(t.Second)==Key(e.Second) &&
             string.Equals(t.Metric,e.Metric,StringComparison.OrdinalIgnoreCase))) return;
@@ -98,7 +100,7 @@ public sealed class InteractionMemory
 
     public InteractionAdvice[] Recall(string scope,double[] context)
     {
-        return Trials.AsEnumerable().Reverse().Where(t=>t.Scope==scope && context.Length==t.Context.Length &&
+        return Trials.AsEnumerable().Reverse().Where(t=>t.Scope==scope && ProgressMeasurement.Separates(t.Values) && context.Length==t.Context.Length &&
             t.Context.Zip(context,(a,b)=>(a-b)*(a-b)).Average()<=.04*.04)
             .GroupBy(t=>(Key(t.First),Key(t.Second),t.Metric.ToUpperInvariant(),t.Direction))
             .OrderByDescending(g=>g.Count()).Take(3).Select(g=>

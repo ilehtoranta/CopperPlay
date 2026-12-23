@@ -39,6 +39,27 @@ public sealed class RecoveryPace
     private readonly Queue<byte[]> recent=new();
     private double deficit;
     public int Extra {get;private set;}
+
+    public sealed record State(int Extra,double Deficit,byte[][] Recent);
+    public State Capture()=>new(Extra,deficit,recent.Select(v=>v.ToArray()).ToArray());
+    public RecoveryPace() { }
+    public RecoveryPace(State saved)
+    {
+        if(saved is not {Extra:>=0 and <=2*InputMacro.MaxDuration,Deficit:>=0 and <=.5,Recent.Length:<=5} ||
+            saved.Recent.Any(v=>v?.Length!=DemonstrationPolicy.Size))
+            throw new InvalidDataException("Invalid recovery pace.");
+        Extra=saved.Extra;
+        deficit=saved.Deficit;
+        foreach(var view in saved.Recent) recent.Enqueue(view.ToArray());
+    }
+    // Realignment invalidates the consecutive-view window, but it does
+    // not replenish this attempt's allowance for slower movement.
+    public void Realign()
+    {
+        recent.Clear();
+        deficit=0;
+    }
+
     public int Adjust(PerformanceMemory route,DemonstrationPolicy policy,int next,byte[] view,long? reading)
     {
         var input=route.Steps[next].Input;

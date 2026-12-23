@@ -52,5 +52,15 @@ The probe uses the existing A500 profile, replays the saved prefix and runs
 1–511 trials subject to the episode limits. It uses no advisor. The report
 includes the parent tree, action records, observations, example failures and
 verification results. Keep the matching original checkpoint alongside it.
-This diagnostic uses discovery scoring without a semantic goal judge. Its
-checks establish reproduction only. The desktop play loop is unaffected.
+The experimental adapter now uses ColdOutcomes when at least two observations
+are available. Feed it the endpoint, a later view and matched omissions. Pass
+the resulting reading through Interpret before recording the position. Repeated
+stable gains on a counter can indicate progress. A reversible gauge or a clock
+can still be misleading. A unit loss with a visual reset is a suspected death
+and stays explorable. Clear, persistent death or defeat text triggers rewind.
+Victory requires a persistent result message and fresh confirmation on replay.
+The English message vocabulary is generic. Unreadable scenes and unsupported
+languages may return Unknown. A bare game-over message has ambiguous polarity.
+Repeated milestones with identical wording earn credit once per path. Preserve
+the observation windows or the outcome model for continuity across sessions.
+The desktop play loop is unaffected.

@@ -22,7 +22,7 @@ public sealed class ColdOutcomes
             or "YOU HAVE WON" => OutcomeKind.Victory,
         "YOU DIED" or "YOU ARE DEAD" or "LIFE LOST" or "YOU HAVE DIED" => OutcomeKind.Death,
         "DEFEAT" or "YOU LOST" or "YOU LOSE" => OutcomeKind.Defeat,
-        "LEVEL COMPLETE" or "STAGE COMPLETE" or "MISSION COMPLETE" or "CHECKPOINT REACHED"
+        "LEVEL COMPLETE" or "STAGE COMPLETE" or "MISSION COMPLETE" or "CHECKPOINT REACHED" or "CHECKPOINT"
             or "LEVEL COMPLETED" or "STAGE CLEARED" => OutcomeKind.Progress,
         _ => OutcomeKind.Unknown
     };

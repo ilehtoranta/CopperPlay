@@ -134,6 +134,17 @@ public sealed class Navigation
     // Only the active Navigation observes this evidence. Transferring Memory alone
     // must not make any physical input look as if it was tried in a new game.
     public SkillMemory LocalMemory {get;init;}=new();
+    public string? GameScope {get;init;}
+    public GeneralLearningMemory GeneralMemory {get;set;}=new();
+
+    public LearningProcedure ProcedureFor(Motor control)
+    {
+        // Only this game's committed local observations classify a candidate.
+        var samples=LocalMemory.Recent.Concat(LocalMemory.Retained);
+        if(samples.Any(x=>x.Input==control)) return LearningProcedure.RecheckControl;
+        return samples.Any(x=>x.Input.Input==control.Input) ?
+            LearningProcedure.VaryDuration : LearningProcedure.DiscoverControl;
+    }
     public double[] Trace {get;set;}=[];
     public Hypothesis? Aim {get;set;}
     public List<Hypothesis> History {get;init;}=[];
@@ -200,10 +211,13 @@ public sealed class Navigation
             // selection counts cannot stand in for observations of this physical
             // device in the current navigation. A prior may break a tie in favour
             // of a predicted effect; it cannot demote an untested input.
+            var procedurePreferences=GameMemoryScope.Valid(GameScope) && GeneralMemory.Observations.Count>0 ?
+                Enum.GetValues<LearningProcedure>().ToDictionary(p=>p,p=>GeneralMemory.Preference(GameScope,p)) : null;
             return choices
                 .OrderByDescending(c=>LocalMemory.Predict(now,Trace,c.Input).Uncertainty+
                     LocalMemory.Improvement.GetValueOrDefault(c.Input.ToString())-
                     .02*LocalMemory.Recent.Count(x=>x.Input==c.Input)-.00001*c.Input.Fields)
+                .ThenByDescending(c=>procedurePreferences?.GetValueOrDefault(ProcedureFor(c.Input))??0)
                 .ThenByDescending(c=>ControlKnowledge.Change(now,c.Picture)).First();
         }
         var recalled=Memory.Recall(now,Trace,target,controls);

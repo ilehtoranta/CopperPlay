@@ -359,6 +359,33 @@ A hypothesis describes a possible aim, prediction and reason to reconsider. The
 local learner currently tests similarity to the proposed example. It does not
 interpret arbitrary sentences as reward functions.
 
+## Two independent scopes of learning
+
+Hosts should identify each game edition and control configuration with
+GameMemoryScope.Fingerprint using a stable identity they have verified.
+Persist the physical SkillMemory in a GameSkillMemory envelope and check
+its scope on load. A new scope starts with empty physical memory. A
+checkpoint in that scope retains Navigation.LocalMemory. Do not copy
+physical sensory examples, control bindings, routes, or recovery sequences
+from one game to another merely because their names or genres are similar.
+
+GeneralLearningMemory contains only hashed verification identifiers, a
+procedure category (discover control, vary duration, recheck control) and
+the confirmed outcome of an independent verification. It retains at most
+512 observations and rejects duplicate evidence. It does not contain input
+names, pixel data, durations, routes or game-specific tactics. It estimates
+a cautious preference only after evidence from at least two other games,
+weighting games equally. The active game is excluded. It breaks a tie
+between exploration candidates after current-game evidence, never bypasses
+a local response check, and measures repeatable response discovery, not
+completion of a game goal.
+
+The host owns the storage, actual media identity and omission experiments.
+If the identity is unknown, isolate by exact start snapshot rather than
+guessing a title. Old unscoped memory cannot safely be assigned to a game
+without provenance; preserve old recordings but do not load ambiguous
+memory into new games.
+
 ## Current-game exploration and transferred knowledge
 
 Only the reusable Navigation.Memory should be carried to another game.

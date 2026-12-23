@@ -783,3 +783,30 @@ each next action, aborting rather than continuing on reset or drift.
 The host owns the branching, outcome evaluation and attempt identity:
 CopperPlay does not claim that a universal image-only safety/progress
 classifier or live sequence controller has already been validated.
+
+### Automatic visual review (experimental)
+
+SequenceAutomation.NextCandidate selects a bounded unexplored window from
+recent guest inputs. SequenceAutomation.LearnAsync captures each matched arm
+twice and checks the full anchor identity after capture and after asynchronous
+review. It sends a common opening and anonymous before-release/settled
+picture pairs to a host-provided observer. Two separately requested reviews
+reverse the presentation order and reassign IDs; this checks consistency,
+not independent model correctness. The fixed signed ordinal is from -2
+(clear major setback) to +2 (explicit local milestone), with unknown
+progress or safety as an abstention. Pictures, not model guesses about actions
+or pixel-change quantities, are the evidence. The goal and safety criterion
+are hashed together into the memory metric so a changed criterion cannot reuse
+an old effect. Identical candidate/control picture pairs are a visual tie and
+veto the sequence without any model calls. Contradictory duplicate pictures,
+unknown, malformed or conflicting reviews never establish progress. The same
+inconclusive anchor is not automatically sent again; a distinct anchor can be
+tested. Visual-tie and inconclusive records are bounded and persist with the
+game-scoped sequence memory.
+
+The host must still supply trustworthy private simulator copies, the goal,
+the current attempt identity and a visual observer. The automatic review is
+an experiment during paused learning, not a proof of safety between sampled
+frames or a real-time policy. Recall and execution remain gated by previously
+promoted evidence and per-phase observation checks. No external model
+credentials or picture data are stored in the learned memory.

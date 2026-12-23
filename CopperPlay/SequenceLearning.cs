@@ -81,13 +81,45 @@ public sealed record LearnedSequence(string Scope,string Metric,SequenceSpec Spe
     public int IndependentStarts=>Evidence.Length;
 }
 public sealed record SequenceAssessment(bool Promoted,string Reason,int Samples,double MinimumMargin=0);
+public sealed record SequenceVeto(string Metric,string SpecId,string Anchor);
 public sealed class SequenceMemory
 {
     public const int MaxEvidence=128,Training=2,Validation=2,Required=Training+Validation;
     public string Scope{get;init;}="";
     public List<SequenceEvidence> Trials{get;init;}=[];
+    public List<SequenceVeto> VisualTies{get;init;}=[];
+    public List<SequenceVeto> UncertainStarts{get;init;}=[];
     public bool Valid(IReadOnlySet<string> controls)=>GameMemoryScope.Valid(Scope)&&Trials is {Count:<=MaxEvidence}&&Trials.All(e=>e!=null&&e.Scope==Scope&&e.Valid(controls))&&
-        Trials.Select(e=>(e.Metric,e.Spec.Id(),e.Anchor)).Distinct().Count()==Trials.Count;
+        Trials.Select(e=>(e.Metric,e.Spec.Id(),e.Anchor)).Distinct().Count()==Trials.Count&&
+        ValidVisits(VisualTies)&&ValidVisits(UncertainStarts);
+    private static bool ValidVisits(List<SequenceVeto> list)=>list is {Count:<=MaxEvidence}&&
+        list.All(v=>v!=null&&!string.IsNullOrWhiteSpace(v.Metric)&&v.Metric.Length<=160&&GameMemoryScope.Valid(v.SpecId)&&GameMemoryScope.Valid(v.Anchor))&&
+        list.Distinct().Count()==list.Count;
+    internal bool AlreadyReviewed(string metric,SequenceSpec spec,string anchor)=>
+        Trials.Any(e=>e.Metric==metric&&e.Spec.Id()==spec.Id()&&e.Anchor==anchor)||
+        VisualTies.Contains(new(metric,spec.Id(),anchor))||UncertainStarts.Contains(new(metric,spec.Id(),anchor));
+    internal void RecordUncertain(string metric,SequenceSpec spec,string anchor,IReadOnlySet<string> controls)
+    {
+        if(!Valid(controls)||!spec.Valid(controls)||!GameMemoryScope.Valid(anchor)||string.IsNullOrWhiteSpace(metric)||metric.Length>160)
+            throw new InvalidDataException("Invalid inconclusive visual review.");
+        var visit=new SequenceVeto(metric,spec.Id(),anchor);
+        if(UncertainStarts.Contains(visit))return;
+        if(UncertainStarts.Count==MaxEvidence)UncertainStarts.RemoveAt(0);
+        UncertainStarts.Add(visit);
+    }
+    internal bool Tied(string metric,SequenceSpec spec)=>VisualTies.Any(v=>v.Metric==metric&&v.SpecId==spec.Id());
+    internal SequenceAssessment RecordVisualTie(string metric,SequenceSpec spec,string anchor,IReadOnlySet<string> controls)
+    {
+        if(!Valid(controls)||!spec.Valid(controls)||!GameMemoryScope.Valid(anchor)||string.IsNullOrWhiteSpace(metric)||metric.Length>160)
+            throw new InvalidDataException("Invalid matched visual tie.");
+        var veto=new SequenceVeto(metric,spec.Id(),anchor);
+        if(!VisualTies.Contains(veto))
+        {
+            if(VisualTies.Count==MaxEvidence)VisualTies.RemoveAt(0);
+            VisualTies.Add(veto);
+        }
+        return new(false,"Candidate visually indistinguishable from a simpler control",Group(metric,spec).Length);
+    }
     private SequenceEvidence[] Group(string metric,SequenceSpec spec)=>Trials.Where(e=>e.Metric==metric&&e.Spec.Id()==spec.Id()).ToArray();
     private static SequenceAssessment Assess(SequenceEvidence[] samples,double margin){
         if(!double.IsFinite(margin)||margin<=0)throw new ArgumentOutOfRangeException(nameof(margin));
@@ -103,6 +135,7 @@ public sealed class SequenceMemory
         if(!double.IsFinite(margin)||margin<=0)throw new ArgumentOutOfRangeException(nameof(margin));
         if(!Valid(controls)||evidence.Scope!=Scope||!evidence.Valid(controls))throw new InvalidDataException("Wrong scope or invalid sequence evidence");
         var same=Group(evidence.Metric,evidence.Spec);
+        if(Tied(evidence.Metric,evidence.Spec))return new(false,"Matched visual tie prevents promotion",same.Length);
         if(same.Any(e=>e.Anchor==evidence.Anchor))return new(false,"Duplicate origin, not additional evidence",same.Length);
         if(Trials.Count==MaxEvidence)Trials.RemoveAt(0);
         Trials.Add(evidence.Copy());return Assess(Group(evidence.Metric,evidence.Spec),margin);
@@ -110,7 +143,7 @@ public sealed class SequenceMemory
     internal static double Distance(double[] a,double[] b)=>Math.Sqrt(SkillMemory.Distance(a,b)/a.Length);
     public LearnedSequence? Recall(string scope,string metric,double[] context,IReadOnlySet<string> controls,double margin,double radius=.10){
         if(scope!=Scope||!SequenceEvidence.ContextValid(context)||!Valid(controls)||!double.IsFinite(radius)||radius<=0||radius>.25||!double.IsFinite(margin)||margin<=0)return null;
-        var matches=Trials.Where(e=>e.Metric==metric).GroupBy(e=>e.Spec.Id()).Select(g=>g.ToArray()).Select(g=>(Evidence:g,Result:Assess(g,margin),Distance:g.Min(e=>Distance(e.Context,context))));
+        var matches=Trials.Where(e=>e.Metric==metric&&!Tied(e.Metric,e.Spec)).GroupBy(e=>e.Spec.Id()).Select(g=>g.ToArray()).Select(g=>(Evidence:g,Result:Assess(g,margin),Distance:g.Min(e=>Distance(e.Context,context))));
         var good=matches.Where(x=>x.Result.Promoted&&x.Distance<=radius).OrderByDescending(x=>x.Result.MinimumMargin/(x.Evidence[0].Spec.ActiveFields+x.Evidence[0].Spec.SettleFields)).ThenBy(x=>x.Distance).FirstOrDefault();
         return good.Evidence==null?null:new(Scope,metric,good.Evidence[0].Spec.Copy(),good.Evidence.Select(e=>e.Copy()).ToArray(),good.Result.MinimumMargin);
     }
@@ -133,3 +166,5 @@ public sealed class SequenceExecution
         return SequenceSpec.Copy(phases[index++]);
     }
 }
+
+

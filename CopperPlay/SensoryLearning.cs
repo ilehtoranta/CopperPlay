@@ -131,6 +131,9 @@ public sealed class Navigation
     public CourseTracking Course {get;set;}=new();
     public RecoveryState Recovery {get;init;}=new();
     public SkillMemory Memory {get;init;}=new();
+    // Only the active Navigation observes this evidence. Transferring Memory alone
+    // must not make any physical input look as if it was tried in a new game.
+    public SkillMemory LocalMemory {get;init;}=new();
     public double[] Trace {get;set;}=[];
     public Hypothesis? Aim {get;set;}
     public List<Hypothesis> History {get;init;}=[];
@@ -188,11 +191,21 @@ public sealed class Navigation
         var target=Aim?.Example;
         if(Course.Select(controls,Memory) is {} correction)
             return choices.First(c=>c.Input==correction);
-        if(Recovery.Select(Memory.Controls,now,controls,target==null,Decisions) is {} physical)
+        if((Recovery.Window.Count>=7 || Recovery.Remaining.Count>0 || Recovery.Cooldown>0) &&
+            Recovery.Select(Memory.Controls,now,controls,target==null,Decisions) is {} physical)
             return choices.First(c=>c.Input==physical);
         if(target==null || choices.All(c=>c.Uncertainty==1) || choices.Any(c=>c.Uncertainty==1) && Decisions<Math.Min(6,controls.Length))
-            return choices.MaxBy(c=>c.Uncertainty+Memory.Improvement.GetValueOrDefault(c.Input.ToString())
-                -.02*Memory.Recent.Count(x=>x.Input==c.Input)-.00001*c.Input.Fields)!;
+        {
+            // Imported predictions are useful hypotheses, but their confidence and
+            // selection counts cannot stand in for observations of this physical
+            // device in the current navigation. A prior may break a tie in favour
+            // of a predicted effect; it cannot demote an untested input.
+            return choices
+                .OrderByDescending(c=>LocalMemory.Predict(now,Trace,c.Input).Uncertainty+
+                    LocalMemory.Improvement.GetValueOrDefault(c.Input.ToString())-
+                    .02*LocalMemory.Recent.Count(x=>x.Input==c.Input)-.00001*c.Input.Fields)
+                .ThenByDescending(c=>ControlKnowledge.Change(now,c.Picture)).First();
+        }
         var recalled=Memory.Recall(now,Trace,target,controls);
         // Prefer distinctive, repeatable changes when several predictions
         // otherwise preserve the same example equally well.
@@ -235,6 +248,7 @@ public sealed class Navigation
                 Rebindings++;
             }
         }
+        LocalMemory.Learn(new(source,now,Trace,forecast.Input,after));
         Memory.Learn(new(source,now,Trace,Bindings.GetValueOrDefault(key,forecast.Input),after));
         Trace=Advance(Trace,now,after);
         if(Aim?.Example is {} target)

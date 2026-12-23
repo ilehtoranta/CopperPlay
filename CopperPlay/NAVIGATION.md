@@ -359,6 +359,23 @@ A hypothesis describes a possible aim, prediction and reason to reconsider. The
 local learner currently tests similarity to the proposed example. It does not
 interpret arbitrary sentences as reward functions.
 
+## Current-game exploration and transferred knowledge
+
+Only the reusable Navigation.Memory should be carried to another game.
+Navigation.LocalMemory collects observations of the actual physical inputs
+chosen by the active navigation; it is saved with the running navigation
+checkpoint, not promoted as a separate transfer store. An older navigation
+snapshot without local observations rechecks its controls conservatively.
+
+Exploration ranks uncertainty, improvement and previous trials from local
+evidence. Transferred visual predictions can break a tie in favour of a
+possible effect but cannot lower a control's rank merely because it was
+tested in another game. Recovery must first observe the current session
+before a transferred response can be chosen as a recovery candidate.
+Goal-directed predictions and bounded, visually checked route corrections
+can still reuse previous experience. None of these signals proves progress
+or a game objective.
+
 ## What changes with practice
 
 SkillMemory keeps up to 128 recent and 512 sampled older transitions. It predicts

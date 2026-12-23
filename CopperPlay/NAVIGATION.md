@@ -17,6 +17,20 @@ stops at a field boundary and cancels unplayed commands. A spending pause
 preserves the pending response or queue for renewal. Checkpoints retain the
 executed states and durations for replay. Older moves retain their release field.
 
+Direct play has no separate lifetime input count limit. Each held segment
+uses at least one of the 30,000 emulated fields available per recording.
+The eight-segment limit applies to a single decision. Saved and queued
+durations must fit together. Direct journals and verified routes allow the
+original 256 KiB plus 512 bytes per available field. Older checkpoints use
+the same format. Earlier builds may reject larger files.
+
+For an offline regression, run LongplayProbe with
+`--offline-long-route <opening> <recording> <ROM> <disk> <isolated folder> <objective>`.
+Use a copy of the skill directory and a matching verified recording.
+The probe appends single-field releases, saves a pending macro, and checks
+the restored journal against the extended fixture. Keep test skills isolated
+from real gameplay.
+
 Run LongplayProbe with `--offline-direct <checkpoint> <new directory> <ROM> <disk>`
 to test two scripted responses with a local HTTP handler and a replay check.
 
@@ -84,11 +98,12 @@ the original state without network access.
 
 ## Incremental practice
 
-For a fresh recording, set the new objective and select Luna-direct, recall
-and practice. Enter the exact previously verified objective in the optional
-starting objective box. Use the same opening state and shared memory folder.
-LongplayProbe accepts that prior objective after the memory directory in
-`--direct-practice`. Leave it off for ordinary practice.
+For a fresh recording, set the new objective and select Luna-direct and
+recall. Enable practice for retries or leave it off for forward play. Enter
+the exact previously verified objective in the optional starting objective
+box. Use the same opening state and shared memory folder. LongplayProbe
+accepts the prior objective after the memory directory in both
+`--direct-practice` and `--direct-recall`.
 
 The prerequisite must replay exactly. Practice saves a private snapshot at
 its end. After a new action the planner can return retry with empty actions.
@@ -97,12 +112,242 @@ and spending, and reports the last four attempt summaries to the planner.
 Resuming reconstructs the snapshot from the recorded prefix and checks it
 against the stored prerequisite. Keep the prerequisite file available.
 
-The separate reviewer sees the starting point and the previous and final
-pictures. Only a completion citing the new final picture can trigger a full
-replay check. Every segment must match before saving the combined performance
-for the new objective. The prerequisite stays available separately. Use
-forward recall with the new objective from the opening for uninterrupted
-play. Existing recording limits apply to the combined route.
+Forward play retains the boundary picture without creating a retry state.
+Both modes require new input beyond the boundary and a separate review
+citing the final picture. The reviewer also sees the starting and previous
+pictures. Practice replays every segment before promotion. Forward play
+uses the uninterrupted recording. Only the new section contributes to
+the new trajectory outcome.
+
+Each extension retains the earlier objectives, evidence, input boundaries
+and picture digests in order, sharing one action history. Legacy routes
+supply their final checkpoint. The prerequisite stays available separately.
+Use the new objective for recall from the opening or as the starting point
+for another section. Existing recording limits apply to the combined route.
+
+For offline validation use `--offline-section <opening> <continuation> <ROM>
+<disk> <isolated folder> <prerequisite>` with a disposable copy of
+CopperPlay.skills and at least three recorded moves after the prerequisite.
+The probe promotes test milestones in the copy only. These establish
+deterministic replay and carry no claim of game progress.
+
+## Partial progress and time trials
+
+In recall-enabled play, each completed or explicitly failed attempt contributes
+up to 128 picture and input samples across its active section. The last two
+transitions are excluded from pace comparisons. Memory retains up to 12 runs
+per opening and compares runs with matching objectives and prerequisites.
+A retry begins a fresh trace. The outcome predictor still uses its short tail.
+
+A tentative faster stretch requires similar starting pictures and two later
+distinct visual landmarks in the same order. Ambiguous repeated pictures are
+excluded. Different starting inputs must be associated with an elapsed-time
+difference of at least 12 fields and 15 percent. CopperPlay can offer the
+faster input to the planner and include it in private practice trials.
+Repeated scenery and unrelated changes can mislead this estimate. A pace
+lesson cannot certify progress, replay a route or promote a checkpoint.
+
+To challenge the first checkpoint, start a fresh recording with Luna-direct,
+recall and practice enabled. Use its exact verified objective and leave the
+starting objective empty. The planner receives the verified time and, while
+the observed prefix matches, the next reference inputs. It can depart from
+the route. A candidate requires independent confirmation and exact replay.
+
+For a verified first objective, time trials infer a setup boundary from the
+recorded picture digests and control changes. After the last sustained
+static screen, CopperPlay looks for eight distinct observations with varied
+controls. It hands over on the first new picture in that interval. Animated
+menus or pauses during gameplay can fool this heuristic. If the evidence
+is insufficient, practice starts normally. No game-specific screen or
+control identifiers are required.
+
+The emulator replays all earlier inputs, including any earlier unsuccessful
+gameplay in the verified recording. Every picture digest must match. This
+avoids reasoning calls for the lead-in, but still costs emulation time.
+A retry restores the private snapshot at handoff with the held controls
+intact. Learning starts there, and the original budget and recorded prefix
+are retained. Forward recall and explicit checkpoint practice still replay
+the complete prerequisite.
+Among verified performances for the same opening and objective, fewer elapsed
+fields win. Fewer input segments break ties. Previous routes are archived
+for recordings that still depend on their original boundary. A shorter
+recording can also reflect an earlier observation of the same crossing.
+
+For an offline comparison use LongplayProbe with
+`--offline-partial <verified prefix length> <held-out folder> <training folder> <training folder> ...`.
+Use recordings of the same task. The probe checks the common recorded prefix,
+reads numbered screenshots and evaluates the held-out folder after training.
+It does not modify the source memory. For a first-checkpoint timing check use
+`--offline-pace <opening> <continuation> <ROM> <disk> <isolated folder> <verified objective>`
+with a copy of CopperPlay.skills. It samples the final hold for inspection
+without changing the verified route. When setup is detected it saves the
+handoff picture and checks restoring practice after one additional input.
+
+## Combining stretches across attempts
+
+Recall-enabled practice looks for two traces of the same objective and
+prerequisite with a common start, intermediate picture and later target.
+It combines the faster approach from one trace with the faster exit from
+the other. Repeated scenery, missing inputs, relative pointer motion,
+extreme time ratios and indistinguishable controls disqualify a candidate.
+A combined macro spans at most eight inputs and 240 fields.
+
+The host privately runs the candidate from the current snapshot. It checks
+the picture at the switch and at the target. When needed it tries shifting
+the switch earlier or later without changing total duration. For acceptance,
+the endpoint must be closer to the target than both original sequences
+and the proposed macro at the same elapsed time. The comparison extends
+a short proposal by maintaining its final held controls. Only accepted
+sequences enter the normal interruptible input queue. Other decisions
+continue through ordinary practice optimization. Visual alignment remains
+a hypothesis about progress. Independent verification is still required
+to save a completed route for forward recall.
+
+Use LongplayProbe with
+`--offline-combine <boundary> <held-out folder> <opening> <ROM> <disk> <new directory> <training folder> <training folder> ...`.
+Supply runs for the same task and verified prefix. It learns from training
+screenshots in isolation, simulates combinations during the held-out replay,
+then executes only the actual recorded inputs to check every picture digest.
+It reports candidate acceptance without claiming the resulting route wins.
+
+## Predictive feedback
+
+Recall-enabled direct play learns from independently confirmed successes,
+practice retries and explicit model reports of terminal failure. A help
+request, a pause and an interrupted command supply no outcome. The memory
+uses the starting snapshot digest and stores the most recent 16 runs per
+outcome. Keep the versioned trajectory files with the checkpoint. They pin
+the predictions used by a pending request.
+
+Each example contains the scene summary, its change since the preceding
+decision, the complete held input and duration, and the next scene summary.
+Only the final 600 fields (up to 64 transitions) contribute. Similar scenes
+vote once per recording for each input and duration. Later events carry
+more weight. Scores measure associations with outcomes, not causation.
+Luna gets ranked predictions. For a risky first hold the host halves the
+duration and discards the rest of that proposed macro to ask for fresh
+feedback. Verified replay and explicit comparison trials keep exact timing.
+
+To seed a new memory from reviewed recordings, run LongplayProbe with
+`--offline-trajectories new-folder held-out-failure success failure [failure...]`.
+Each input folder needs direct.game-longplay and the corresponding numbered
+PNG observations. Only use recordings with an independently checked outcome
+and intact pictures. The report compares squared prediction error with
+persistence on matching controls. The output includes the held-out failure
+only after scoring. It never replaces an existing trajectory file.
+
+## Motion and control history
+
+CopperPlay fits a small regularized linear model of the next change in
+picture features from stored pace samples for the same opening, objective
+and prerequisite. It tracks feature velocity over 12 and 60 emulated
+fields, their difference, uninterrupted button holds, decaying control
+history, press and release transitions, and relative pointer impulses.
+These are visual estimates. Scrolling and camera movement can still be
+confused with movement of a controlled object.
+
+Training uses consecutive observations only. Gaps reset the trace.
+The live trace is reconstructed by replay and reset at practice boundaries.
+No new model file is needed. The predictor falls back to the existing
+trajectory estimate without two matching runs and 24 training samples,
+for unseen control sets, relative pointer commands or missing history.
+It adjusts displacement estimates without changing outcome labels.
+When matching pace examples and route joins, CopperPlay compares the
+predicted movement under the same picture and input with different histories.
+Private emulator comparisons still decide whether to use a combined route.
+
+For offline evaluation use LongplayProbe with
+`--offline-motion <boundary> <held-out folder> <training folder> <training folder> ...`.
+Use distinct recordings from the same task and verified prefix. Each test
+input is scored before its resulting picture enters the trace. The report
+compares summed squared feature errors for the full model, the same model
+without the extra motion and control history, and stationary predictions.
+A second comparison uses only inputs also covered by the original trajectory
+predictor. These metrics do not measure verified gameplay success.
+
+## Anticipatory feedback
+
+CopperPlay rebuilds a predictor from the pinned trajectory memory whenever
+the session opens or learns a new outcome. It samples the recent picture
+history at 60 and 30 fields ago and now, interpolating between observations.
+It compares the current picture and both changes with earlier histories.
+Only the closest match per episode contributes, with at most six episodes
+and at least two required. Similarity weights shrink toward the prior rate.
+
+An event means both the 60-field and 120-field future pictures differ from
+the current picture by more than the training median of the smaller of those
+two distances. This proxy can include camera movement or irrelevant visuals.
+It cannot establish danger, progress or the causal effect of a control.
+
+At a forecast probability of 0.65 or higher, direct mode with memory provides
+an advisory warning and any matching successful example. A warning alone
+does not interrupt a held input. Verified replay bypasses this policy.
+No additional reasoning request is made to compute a forecast.
+
+### Learning when to respond
+
+When a warning has enough remaining time, practice compares continuing the
+held set with up to two alternative 30-field pulses. Each pulse is tried
+immediately and after 60 fields, returning to the held set for the rest
+of the 120-field window. All branches start from one snapshot. They compare
+similarity to successful versus failed episode endpoints at 90 and 120
+fields, weighting the later observation twice. Unsupported endpoints are
+excluded. These scores are proxies and cannot verify control or completion.
+
+The pinned trajectory file keeps up to 128 comparisons including negative
+results. Replay of a given action prefix cannot multiply votes for a pulse.
+Practice can choose the best measured pulse when it beats both waiting
+and continuing by more than 0.025. Forward play uses the five nearest
+matching observations with the same held set and recent visual motion.
+An automatic pulse requires at least two supporting prefixes, a majority,
+a supporting nearest example and a weighted margin above 0.025. Prefixes
+can be correlated within a run. Decisions only replace a plan that continues
+holding. The agent observes again at the end of the pulse. Relative pointer
+movement and planned switches bypass the timing override.
+
+Use LongplayProbe with
+`--offline-timing <opening> <continuation> <ROM> <disk> <folder> <prerequisite>`.
+Copy the training CopperPlay.skills directory into a disposable folder first.
+The probe follows the recording to a warning, proposes continuing the held
+input, then uses recorded actions between warnings on the resulting branch.
+It checks up to four warnings and replays the committed branch from the
+verified boundary. The probe writes to the disposable learning directory.
+
+Run LongplayProbe with
+`--offline-anticipation <trajectories.json> <latest direct.game-longplay>`.
+It verifies the latest recording identity and tests each eligible trajectory
+using only earlier retained episodes. Brier scores measure squared probability
+error against observed events. Lower is better. The baseline uses the training
+event rate. Adjacent windows overlap and are not independent trials.
+
+## Continuous trajectory optimization
+
+Luna-direct practice automatically searches on eligible move responses when
+both successful and failed trajectories exist and nearby observations suggest
+alternatives. Relative pointer motion, explicit comparisons, verified prefix
+replay and forward performance bypass search. Each candidate starts from the
+same private snapshot. The search compares the proposal with learned holds,
+switches and the previous winner's unused inputs, then adjusts switch timing.
+It tests up to eight distinct sequences over at most 120 fields each.
+
+At three common times CopperPlay compares the picture features with the
+nearest recorded endpoint in each episode. It averages each outcome class
+separately and weights later observations more heavily. Unfamiliar pictures
+receive the lowest value. Visual similarity can reflect incidental scenery.
+Only a gain above 0.025 changes the proposed strategy. Otherwise normal
+predictive feedback applies. A winning alternative runs until its first
+switch or the first observation time, whichever comes first. The checkpoint
+retains its remaining inputs as candidates for fresh evaluation. Section
+retries and explicit comparisons clear them. Only committed moves enter
+the recording. Private trials make no API calls and cannot verify a goal.
+
+To exercise the search offline, copy the matching CopperPlay.skills directory
+into a disposable folder. Run LongplayProbe with
+`--offline-optimization <opening> <continuation> <ROM> <disk> <folder> <prerequisite>`.
+Use a continuation with at least four moves after the verified prefix.
+The probe compares live observations before and after search, replays the
+committed actions from the boundary and checks that forward play skips search.
+The retry writes learning data to the disposable copy.
 
 ## Navigation agent
 
@@ -266,3 +511,206 @@ chosen prefix. It replays only the prefix, matches its digest and learning
 state, and then runs the selector with the last known hypothesis and no new
 advice. It writes the resulting frames and report outside the source session.
 This diagnostic is excluded from scored gameplay and never promotes skills.
+## Refining a verified route
+
+Continuous direct practice searches adjacent pairs of four-input sections.
+Detected setup, earlier checkpoints and the final two inputs stay protected.
+Windows with relative pointer motion are excluded. The cursor moves backwards
+one section at a time. Isolated or constant-control sections use timing-only
+search. The cursor is local to the objective, origin,
+handoff and input count, so promoting a shorter timing can advance practice to
+another section. Each pending edit is tied to the full original route digest.
+
+Each pair tests up to ten plans. Private emulator copies shorten holds in
+both sections and borrow neighboring held sets, testing single and combined
+changes. Each variant plays the original suffix from its own resulting state.
+The shortlist checks normalized RGB differences at both section ends, halfway
+through the suffix and at the end. Connected trials also check for small,
+high-contrast details newly visible against a previously uniform background.
+Losing most of that signal disqualifies a candidate even if overall image
+error is small.
+
+Pace is estimated at hold ends. A single persistent, reversible numerical
+display can serve as a proxy. Without a usable reading, three-frame motion
+tracks contribute when sufficiently stable on the reference and free of
+detected camera scroll. Each section needs two usable samples. Relative changes
+are clipped and weighted by reference hold duration. The weaker section gets
+70% of the combined weight. The next two to four unchanged holds are checked
+for delayed losses, including a large drop in the last available paired gauge
+reading at the end of that interval. A small penalty per control substitution
+favors the verified inputs when the benefit is marginal. Steering substitutions
+require at least two comparable follow-through readings with no detected
+reversal or speed drop greater than 10%. Missing evidence leaves timing-only
+changes eligible. These heuristics
+cannot identify physical speed with certainty, establish the exact time of
+an event or prove completion.
+
+The selected attempt is journaled at input boundaries. Promotion requires
+independent visual review, exact replay from the origin and a better duration.
+An incompatible search leaves the verified route intact. Forward recall never
+runs this search. Short routes without eligible sections retain normal practice.
+
+LongplayProbe --offline-refine uses the same arguments as --offline-pace.
+Use an isolated copy of the skill directory. It checks the setup, edit bounds,
+neighboring control provenance and deterministic replay, and saves candidate.png without
+calling the model or promoting the result.
+
+## Learning beyond the last verified objective
+
+Continuous direct play with a verified prerequisite can reuse a partial route
+when the next objective has no verified demonstration. Failed and successful
+attempts contribute visual anchors through the existing outcome learner.
+The model compares runs for the same origin, objective and prerequisite.
+It finds reciprocal nearest pictures and a time-ordered sequence with bounded
+local timing distortion. At least four later matches and a consistent lead
+at the last three are required. The model skips gaps, relative pointer input,
+and the end of each recording. These comparisons estimate progress toward
+a similar view. They cannot establish distance, physical speed or completion.
+
+The bounded progress library protects up to three strong pairs from ordinary
+age-based eviction. A separate .stretch.json file stores an exact simulated
+prefix for the particular verified approach and goal, including its source,
+comparison peer, practice round and observed frame digests. Practice tries
+the incumbent, a shorter hold and, where possible, a neighboring control.
+Edits rotate upstream. Each candidate has to follow the original landmark
+sequence including the final approach. Reliable motion tracks can veto a
+loss of momentum. Forward use requires the same verified boundary and
+checks the digest after each hold. At the frontier, mismatch or an unfamiliar
+situation the regular decision loop resumes. An explicit retry explores
+without automatically repeating the same prefix. No partial result is
+written as a verified performance.
+
+When refining the earlier objective, the simulator also plays up to 12
+learned holds past the boundary, stopping after the first hold that reaches
+180 fields. It compares trajectory drift and motion against the reference
+continuation. These extra fields are private and excluded from the recorded
+time. Existing review and exact replay rules still apply.
+
+For offline comparisons, LongplayProbe --offline-journey accepts an opening,
+ROM, disk, new output directory, source CopperPlay.skills directory, and two
+or more recordings with a common verified prerequisite. It checks every
+recorded digest, imports the attempts as unverified, practices locally and
+compares a new forward replay. The output directory contains a standalone
+skill library and frontier.png. Use --offline-journey-repeat with a fresh
+destination, the prior output CopperPlay.skills directory and one recording
+for goal metadata to exercise another practice round. No model is called.
+
+## Demonstration learning and recovery
+
+Continuous direct practice learns from an existing verified performance at
+the exact gameplay handoff. The policy is stored beside the performance,
+keyed by its complete input and outcome history. A changed route needs new
+training. Private replay must reproduce every reference digest before any
+training result can be saved. Earlier verified boundaries stay protected.
+
+The policy associates pairs of 32 by 20 luminance observations with the
+demonstrated controls. Practice selects up to twelve sites with stable held
+controls. It substitutes other held sets from the same demonstration for one
+hold and compares possible responses on private copies. The next three
+observations are scored against the teacher with increasing weights. An
+example is retained only for an improvement greater than 15 percent. This
+is a visual tracking criterion, not a reward or proof of task success.
+
+Continuous forward play retains exact recall when available. After a
+same-duration deviation it compares recent controls, appearance, duration
+and visual differences against learned examples. When the held control
+still matches but the picture drifts, a substantially closer pair of
+observations can suggest another demonstrated action. Forward execution
+does not load or branch emulator states. Unfamiliar pictures, changed
+timing or relative pointer actions return control to the normal decision
+loop. A recovered performance requires independent review. Matching a
+final picture alone cannot promote a changed trajectory.
+
+If the final three held sets agree, the ending remains visually close and
+a newly appearing high-contrast detail is missing, the controller can
+continue the last hold in bounded increments for up to one more maximum
+hold duration. Each increment is journaled. This only changes when to
+request review. The comparison receives the same additional fields.
+Visual errors in the probe cover the original aligned sequence only.
+
+LongplayProbe --offline-teacher takes an opening, ROM, disk, unused output
+directory, skill directory and matching verified recording. It reports
+error with and without feedback after the same held-out substitution.
+The optional --transfer selects a test point more than four inputs from
+each training intervention with equal disturbed and response durations.
+Both tests see the original demonstration, but the disturbed test state
+is excluded from correction training. Inspect uncorrected.png and
+recovered.png for goal evidence. A deterministic journal replay establishes
+reproducibility only. This command makes no API calls.
+
+## Interaction experiments
+
+A direct practice comparison also uses its first two proposed inputs A and B
+(one proposal is repeated) in a separate matched experiment. Four private
+copies start at the same emulator snapshot. Each runs two timed input slots
+and a release lasting the sum of the two slot lengths, clamped to 24–120
+fields. A missing input releases controls for its entire slot.
+
+| Branch | First slot | Second slot | Follow-up |
+| --- | --- | --- | --- |
+| Control | Release | Release | Release |
+| A only | A | Release | Release |
+| B only | Release | B | Release |
+| Pair | A | B | Release |
+
+The assessment sees the three end-of-slot images per branch, plus tentative
+counter series when all twelve readings match uniquely. It can supply one
+visible quantity or binary event and the direction of improvement, or abstain.
+Identical pictures must receive identical readings. Raw observations are
+retained for up to twelve experiments alongside semantic memory. Only the
+chosen original input is executed. Forward play can recall the results without
+simulating alternate histories.
+
+At each horizon the learner subtracts the control reading and orients each
+difference so that positive favors the declared objective. The extra effect
+is the pair difference minus both individual differences. It measures how
+much preceding B with A changed its observed effect. It can be negative even
+when the pair helped overall. Recall groups exact ordered inputs and metrics
+within a similar visual context and objective, counting opposing results from
+distinct snapshots. The result is tentative. A different path can change
+several things at once. These trials isolate input effects and do not by
+themselves establish the identity or function of a particular object.
+
+Offline comparison writes a second image with the suffix .interactions.png.
+The simulator tests cover delayed benefits, harmful combinations, independent
+effects and conflicting observations. Offline direct tests use scripted
+assessments and do not evaluate the accuracy of a live visual model.
+
+## Long-range course recovery
+
+During demonstration practice, CopperPlay looks for a unique persistent
+horizontal or vertical gauge with repeated rises and falls. It is an optional
+pace proxy. A gauge can represent other things, such as a resource, so
+missing, ambiguous and one-off readings are not speed evidence. Forward
+recovery can stretch a hold when a sustained gauge deficit agrees with
+ordered visual evidence of lag. This is bounded to 40 percent per hold
+before integer rounding and two maximum hold durations overall.
+
+At the first changed input in practice, a matching trained policy can also
+rehearse a longer correction. Private emulator copies compare demonstrated
+control combinations and timing shifts over up to nine inputs. Timing
+edits redistribute fields between two holds. The first altered observation
+is excluded from scoring because its deadline can differ. The remaining
+observations compare course, delay, motion loss and repeated gauge deficits.
+A new plan must improve the score without increasing estimated delay.
+Four inputs are committed to the private trajectory before replanning.
+
+A .recovery file is a candidate for the exact recorded deviation, keyed
+by its prefix including the changed input. It also checks the demonstration
+hash and every expected frame digest during forward recall. A change to
+the prefix cannot borrow that rehearsal. A recovered run still needs
+independent goal review before promotion. Practice can be substantially
+slower than forward replay.
+
+LongplayProbe --offline-teacher also accepts --rehearse after the optional
+--transfer flag. --transfer isolates a perturbation away from teacher
+training sites. Adding --rehearse deliberately lets the practice search
+see that perturbation before a fresh forward test, so the resulting score
+measures a practised recovery. Without --rehearse the controller relies
+only on the demonstration and other training sites. The comparison receives
+the same number of fields. Compare the images as well as mean tracking
+errors, especially if timing changed.
+
+For diagnostics, --offline-drift takes an opening, ROM, disk, new directory,
+policy file and recording. It checks the replay against the journal and
+writes images and trace.jsonl for comparing pace across runs.

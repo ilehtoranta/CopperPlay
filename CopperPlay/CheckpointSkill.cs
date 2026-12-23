@@ -14,10 +14,13 @@ public sealed record CheckpointSkill(string Prerequisite,int Boundary,PracticeAt
     public PerformanceMemory Extend(PerformanceMemory parent,string origin,string objective,
         DemonstrationStep[] path,string evidence)
     {
-        if(Boundary<=0 || Boundary!=parent.Steps.Length || path.Length<=Boundary ||
+        if(!parent.ValidChain() || Boundary<=0 || Boundary!=parent.Steps.Length || path.Length<=Boundary ||
             string.IsNullOrWhiteSpace(objective) || objective==Prerequisite ||
             string.IsNullOrWhiteSpace(evidence) || !parent.Matches(origin,Prerequisite,path[..Boundary]))
             throw new InvalidOperationException("Unverified or empty continuation.");
-        return new(origin,objective,evidence,[..parent.Steps,..path[Boundary..]]);
+        var result=new PerformanceMemory(origin,objective,evidence,[..parent.Steps,..path[Boundary..]],
+            [..parent.Earlier??[],parent.Final()]);
+        if(!result.ValidChain()) throw new InvalidOperationException("Checkpoint objective already verified.");
+        return result;
     }
 }

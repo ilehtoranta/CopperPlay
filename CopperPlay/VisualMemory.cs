@@ -69,13 +69,19 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
         }
     }
 
+    public static Indicator[] ReadBars(int[] image,int width)
+    {
+        if(width<=0 || image.Length==0 || image.Length%width!=0) throw new ArgumentException();
+        int height=image.Length/width;
+        return Bars(image,width,height,false).Concat(Bars(image,width,height,true)).Take(16).ToArray();
+    }
+
     public VisualMemory Observe(int[] image,int width,IEnumerable<Indicator>? numbers=null,
         CameraMotion camera=default)
     {
         if(width<=0 || image.Length==0 || image.Length%width!=0) throw new ArgumentException();
         int height=image.Length/width;
-        var readings=Bars(image,width,height,false).Concat(Bars(image,width,height,true))
-            .Take(16).Concat((numbers??[]).Take(24)).ToList();
+        var readings=ReadBars(image,width).Concat((numbers??[]).Take(24)).ToList();
         var fields=new List<Indicator>();
         foreach(var old in Indicators)
         {

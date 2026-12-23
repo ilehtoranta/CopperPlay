@@ -54,6 +54,7 @@ public sealed record SemanticBelief(string Claim,int Support,int Contradictions,
 public sealed class SemanticMemory
 {
     public const int Limit=24;
+    public InteractionMemory Interactions {get;init;}=new();
     public List<SemanticEvidence> Evidence {get;init;}=[];
 
     public void Remember(SemanticEvidence item)

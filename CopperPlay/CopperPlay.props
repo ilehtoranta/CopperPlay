@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <CopperPlaySupportsPaceLearning>true</CopperPlaySupportsPaceLearning>
+    <CopperPlaySupportsSustainedPace>true</CopperPlaySupportsSustainedPace>
+  </PropertyGroup>
+</Project>

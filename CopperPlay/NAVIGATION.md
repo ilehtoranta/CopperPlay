@@ -693,6 +693,23 @@ The simulator tests cover delayed benefits, harmful combinations, independent
 effects and conflicting observations. Offline direct tests use scripted
 assessments and do not evaluate the accuracy of a live visual model.
 
+### Residual motion after a deviation
+
+When a demonstration input has resumed, DemonstrationPolicy compares two
+successive observations with their corresponding reference images. It
+estimates small translations from image gradients on both axes. If both
+offsets agree, a short upcoming pulse could amplify the remaining drift.
+CopperPlay can replace that pulse with the baseline controls from a pair
+of successful reciprocal experiments. The experiments must show opposite
+image shifts and agree on the baseline. The planned duration is preserved
+by this substitution. Pace adjustment still runs separately.
+
+This uses existing lesson observations and needs no trials at the new
+location. A textureless image, a direction reversal or a large mismatch
+provides insufficient evidence for this adjustment. Scrolling layers and
+animations can still mimic displacement. Check the end state separately
+from replay determinism and average image error.
+
 ## Long-range course recovery
 
 During demonstration practice, CopperPlay looks for a unique persistent
@@ -731,3 +748,74 @@ errors, especially if timing changed.
 For diagnostics, --offline-drift takes an opening, ROM, disk, new directory,
 policy file and recording. It checks the replay against the journal and
 writes images and trace.jsonl for comparing pace across runs.
+
+## Adapting a demonstration during forward play
+
+RecoveryClock accepts holds from half to twice the demonstrated duration
+and bounds accumulated timing error. A counter-pulse first matches actual
+exposure. A shortfall can be filled with the demonstrated baseline before
+a sustained correction. Other holds gradually settle the difference. Pace
+adjustments for lost speed remain separate.
+
+PointerTarget learns a small patch of pixels that translated with a move
+and estimates input scale on each axis. The forward controller searches
+along the observed offset, including partial travel near a boundary.
+A confident match permits a relative move before the demonstrated press.
+The two inputs share the original time allowance. Missing evidence or an
+insufficient press window stops the correction. Targets belong to the
+recorded route and raster size. Older policies contain no targets.
+
+ObjectiveRecovery compares ordered, changing views within the current
+verified section. It ranks the next demonstrated controls using visual
+agreement, their observed effect relative to the endpoint, and remaining
+time. Conflicting alternatives with similar scores are rejected. This
+can guide recovery toward an existing objective. It cannot certify success
+or infer a winning route from an unverified recording.
+
+RouteAlignment keeps a forward input journal separate from the position in
+the demonstration. Four moving views must agree on a stronger earlier match
+in the current section. At least three individual views must improve.
+Only controls supported by successful correction lessons may be repeated.
+A single adjustment covers at most one maximum hold and the overall allowance
+is three maximum holds. Realignment clears stale pace observations while
+retaining time already spent. No state is restored during the attempt.
+
+For a truncated initial input, two distinct training sites must agree on a
+reciprocal correction before the controller can transfer it without a close
+appearance match. This fallback requires the same demonstrated baseline
+on both sides of the disturbance and still rejects unknown scenes.
+
+The CopperScreen adapter for these APIs requires a development package
+built from this source. In the offline tests the host used a private feed
+and CopperPlayBoundaryVersion=0.1.1-range2. The published 0.1.0 pin
+keeps the previous adapter. Never replace a published package in place.
+
+### Learning from partial runs
+
+NearMiss uses repeated input combinations from earlier runs that reached shared
+visual landmarks sooner. During practice it compares short substitutions for a
+held input on private snapshots. The original and alternative get equal time,
+including a common follow-up that checks for delayed losses. A rising visual
+gauge is only a pace proxy. Scene disagreement or missing evidence can veto a
+change. The follow-up is never queued for execution.
+
+SustainedPace integrates a relative gauge reading between samples using
+elapsed emulated fields. NearMiss checks each promising pulse under the
+same follow-up, ranking by the mean over the combined window with a scene
+error penalty. AvoidableFields estimates how many fields of movement the
+original lost at the winning branch's mean pace. This estimate uses the raw
+means before the penalty. It is unavailable without an accepted alternative.
+
+PaceWindow groups adjacent identical controls and pointer deltas. It reports
+the rolling mean and the current hold's mean, entry and exit as fractions
+of the gauge extent. LostFieldsAtEntry is the duration multiplied by the
+positive fractional drop in mean pace from entry. Zero entry leaves the
+estimate undefined. A missing reading breaks the integration window.
+PaceReader can recover a transparent fill against changing scenery using
+colours from prior clean frames. Practice branches cannot train the reader.
+
+PaceMemory keeps up to 64 corrections. One observation authorizes reuse at an
+exact match. Transfer within the section requires two distinct matching sources
+that agree on the pulse, with similar recent motion and gauge readings. Forward
+execution uses stored evidence without rewinds. These local comparisons do
+not certify a checkpoint or replace independent outcome verification.

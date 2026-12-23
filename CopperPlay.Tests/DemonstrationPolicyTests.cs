@@ -76,6 +76,33 @@ public sealed class DemonstrationPolicyTests
         Assert.Null(policy.FollowThrough(route,empty,0));
     }
 
+    [Theory]
+    [InlineData(true,1)]
+    [InlineData(false,1)]
+    [InlineData(true,-1)]
+    [InlineData(false,-1)]
+    public void TransfersResidualDirectionAcrossScenesWithoutRehearsal(bool horizontal,int sign)
+    {
+        byte[] Scene(int origin,double shift)=>Enumerable.Range(0,DemonstrationPolicy.Size)
+            .Select(i=>(byte)(120+40*Math.Sin(((horizontal ? i%32 : i/32)-origin-shift)*.6))).ToArray();
+        var route=Route();
+        route.Steps[13]=new(new(["a"],3,0,0),"image");
+        var frames=Enumerable.Range(0,20).Select(i=>Scene(i,0)).ToArray();
+        var policy=new DemonstrationPolicy("key",0,frames,
+            [new(4,0,1,Scene(4,.2*sign),.1,.02),new(4,1,0,Scene(4,-.2*sign),.1,.02)]);
+        var current=Scene(12,.3*sign);
+        var previous=Scene(11,.25*sign);
+        int Choose(DemonstrationPolicy p,byte[] before)=>p.Decide(route,13,current,route.Steps[12].Input,before)!.Donor;
+        Assert.Equal(4,Choose(policy,previous));
+        Assert.Equal(13,Choose(policy,frames[11]));
+        Assert.Equal(13,Choose(policy,Scene(11,-.25*sign)));
+        Assert.Equal(13,Choose(policy with {Lessons=[policy.Lessons[0]]},previous));
+        Assert.Equal(13,Choose(policy with {Lessons=[policy.Lessons[0],policy.Lessons[1] with
+            {Observed=policy.Lessons[0].Observed}]},previous));
+        route.Steps[13]=route.Steps[0];
+        Assert.Equal(13,Choose(policy,previous));
+    }
+
     [Fact]
     public void ObservationUsesAllSpatialBlocks()
     {

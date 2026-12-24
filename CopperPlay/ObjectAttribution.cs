@@ -16,6 +16,7 @@ public sealed class ContrastDiagnostics
 {
     public string Outcome {get;internal set;}="";
     public int OnsetField {get;internal set;}
+    public int ClearedByMembers {get;internal set;}
     public int GroupedLostTrack {get;internal set;}
     public int GroupedPairs {get;internal set;}
     public int EligiblePairs {get;internal set;}
@@ -179,6 +180,35 @@ public static partial class ObjectAttribution
         return true;
     }
 
+    // A group label can disappear when the parts change shape. Clearance
+    // still follows if every original member stays measured and every sweep
+    // stays separated. This cannot nominate a contact or verify its bypass.
+    static bool ClearThrough(EncounterSample[] path,int start,int onset,ContactBody a,ContactBody b,
+        ObjectTrack[] p,ObjectTrack[] q)
+    {
+        if(start>0)
+        {
+            var previous=path[start-1];
+            if(a.Clearance(previous) is not {} first || b.Clearance(previous) is not {} second) return false;
+            p=first;q=second;
+        }
+        for(int k=start;k<=onset;k++)
+        {
+            var frame=path[k];
+            var left=a.Clearance(frame);
+            var right=b.Clearance(frame);
+            if(left==null || right==null) return false;
+            // SweptGap deliberately ignores large jumps for contact detection.
+            // Its endpoint alone cannot prove clearance. Require a separating
+            // axis with the same ordering at both ends of each interval.
+            for(int i=0;i<left.Length;i++)
+            for(int j=0;j<right.Length;j++)
+                if(!StillApart(p[i],q[j],left[i],right[j])) return false;
+            p=left;q=right;
+        }
+        return true;
+    }
+
     // One vote per object for common camera translation.
     static Dictionary<int,double> Response(ObjectTrack[]?[] left,ObjectTrack[]?[] right,ContactBody[] bodies)
     {
@@ -264,6 +294,13 @@ public static partial class ObjectAttribution
                 var ax=leftPath[k][i];var bx=leftPath[k][j];var ay=rightPath[k][i];var by=rightPath[k][j];
                 if(ax==null || bx==null || ay==null || by==null)
                 {
+                    if(grouped && gap==0 &&
+                       ClearThrough(x,k,onset,bodies[i],bodies[j],px,qx) &&
+                       ClearThrough(y,k,onset,bodies[i],bodies[j],py,qy))
+                    {
+                        stats.ClearedByMembers++;
+                        break;
+                    }
                     // Neither a missing measurement nor a predicted position
                     // can prove contact or avoidance. Reject a visible near
                     // encounter on the other route while the pair is lost.

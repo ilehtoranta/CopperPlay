@@ -35,8 +35,18 @@ The repeated contrast may touch another part of the same group. ObjectCause.Grou
 retains both member lists and the closest pair at each contact. The older
 nested-animation check remains available for ungrouped candidates.
 
-GroupedPairs and GroupedLostTrack count comparisons involving one or two
-groups. Grouping changes the eligible population, so compare loss rates with
+When an anchored group dissolves, the original IDs can still exclude
+contact. Both routes must retain every measurement through onset. For
+each pair of parts and each sampling interval, at least one axis must
+keep the same ordering and clearance margin at both ends. A possible
+split widens the measured member to enclose all its pieces. A missing
+ID, a crossing or ambiguous clearance leaves the regular gap checks in
+charge. This fallback can only exclude contact. It cannot establish
+a hit, a clear bypass for a hit, or a new identity.
+
+ClearedByMembers counts these exclusions, including any that regular
+gap recovery would also have cleared. GroupedPairs and GroupedLostTrack
+count comparisons involving one or two groups. Grouping changes the eligible population, so compare loss rates with
 their denominators and inspect group coverage separately.
 
 In practice the emulator adapter compares a proposed hold with a previously
@@ -92,11 +102,48 @@ memory. Missing positions account for camera displacement and do not
 count as observations. The first and previous colours are optional so
 older checkpoints remain readable.
 
+When an established component joins a larger region of the same colour,
+VisualMemory checks for a narrow connection to the surrounding pixels.
+It scans full runs in both orientations around the stationary and moving
+estimates. Each retained run must connect to the next. The measured ends,
+area and mask must fit the last observation. A solid surface, a broad
+attachment or competing owners cannot justify a cut. This check is for
+compact silhouettes with a visible boundary. It cannot infer an invisible
+object from its predicted location. For replay, up to 16 detached candidates
+are stored separately after the ordinary and recovery-only detections.
+They can only restore an existing identity. They cannot start another one.
+
+An abrupt extension or contraction along one axis can preserve identity
+when the other dimension, position, visible mask and fill agree. Competing
+regions in the old or new footprint block this exception. A wider split
+can be recognized when both pieces still match the old outer edges and
+span. The two pieces remain separate measurements for contact checks.
+
 During dense comparisons, additional measurements can continue an
 established identity. A visible reserve observation can supply the same
-ID. The second pass looks below the normal 64-component cutoff, through
-rank 192. It requires compatible colour, shape, size and motion, a unique
-match in both directions and another observed continuation. A missing
+ID. Dense pixel capture keeps the original 192 largest eligible regions
+and a separate list of up to 32 smaller, thinner or larger regions. These
+RecoveryOnly segments must cover at least eight pixels, span at least two
+pixels on each axis, fit within half the display on each axis (measured
+by coordinate span), and avoid indicator bounds. They are excluded from
+foreground association, group discovery and anchor selection. Ordinary
+observations retain the original segmentation thresholds. Old detection
+captures lack the extra pixels and need a new replay to benefit.
+
+When an established thin component crosses a segmentation threshold,
+the match compares length, thickness, fill and mask separately. Motion
+must align across the short axis and match the centre or a corresponding
+end along the long axis. Ambiguous regions cannot supply a new identity.
+
+The second pass checks all retained detections, including unassigned
+components in the first 64. It requires compatible
+colour, shape, size and motion, a unique match in both directions and
+another observed continuation. All ranks compete before confirmation.
+Within the first 64, an established track needs either an exact stationary
+repeat or a compatible return of the original identity at the next sample.
+The return constrains position and dimensions using the elapsed intervals.
+Every recovered position comes from a detection. A single-frame change in
+thickness between matching dimensions can veto a parallel strip. A missing
 prediction cannot start or confirm a match. The foreground identities,
 anchor, initial eligibility and gauge samples stay fixed. A later
 confirmation can arrive after the gauge first changes, but only the

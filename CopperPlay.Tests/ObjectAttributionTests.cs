@@ -94,6 +94,56 @@ public sealed class ObjectAttributionTests
         Assert.Null(ObjectAttribution.Identify(trial with {OriginGroups=[]},Place));
     }
 
+    static AttributionTrial Dissolved()
+    {
+        var trial=GroupTrial();
+        foreach(var path in trial.Paths)
+        for(int i=0;i<path.Length;i++)
+            path[i]=path[i] with {Groups=[],Objects=path[i].Objects.Reverse().ToArray()};
+        return trial;
+    }
+
+    [Fact]
+    public void MeasuredMembersCanExcludeContactAfterDissolutionButCannotProveIt()
+    {
+        var trial=Dissolved();
+        var result=ObjectAttribution.Assess(trial,Place);
+        var stats=result.PrimaryEvidence!;
+        Assert.Equal(4,stats.GroupedPairs);
+        Assert.Equal(3,stats.ClearedByMembers);
+        Assert.Equal(1,stats.GroupedLostTrack);
+        Assert.Null(result.Cause);
+        Assert.Empty(result.Original);
+    }
+
+    [Fact]
+    public void ClearanceRequiresEveryOriginalIdentityOnBothPaths()
+    {
+        var trial=Dissolved();
+        var frame=trial.Paths[1][2];
+        var member=frame.Objects.Single(o=>o.Id==8);
+        trial.Paths[1][2]=frame with {Objects=frame.Objects.Where(o=>o.Id!=8).ToArray(),
+            Additional=[member with {Id=92}]};
+        Assert.Equal(0,ObjectAttribution.Assess(trial,Place).PrimaryEvidence!.ClearedByMembers);
+        trial.Paths[1][2]=trial.Paths[1][2] with {Additional=[member]};
+        Assert.Equal(3,ObjectAttribution.Assess(trial,Place).PrimaryEvidence!.ClearedByMembers);
+    }
+
+    [Fact]
+    public void ClearanceSweepsBetweenSamplesAndCoversUnassignedSplitPieces()
+    {
+        var trial=Dissolved();
+        var frame=trial.Paths[1][2];
+        var target=frame.Objects.Single(o=>o.Id==2);
+        var other=frame.Objects.Single(o=>o.Id==3);
+        var fragment=target with {Id=0,X=other.X-5};
+        trial.Paths[1][2]=frame with {Groups=[new ObjectGroup(2,[target,fragment],1){SplitFrom=target}]};
+        Assert.Equal(2,ObjectAttribution.Assess(trial,Place).PrimaryEvidence!.ClearedByMembers);
+        trial.Paths[1][2]=frame with {Objects=frame.Objects.Select(o=>o.Id==3 ?
+            o with {X=target.X-16} : o).ToArray()};
+        Assert.Equal(2,ObjectAttribution.Assess(trial,Place).PrimaryEvidence!.ClearedByMembers);
+    }
+
     [Fact]
     public void AVisiblePartCanVetoRecoveryWhileAnotherIsMissing()
     {

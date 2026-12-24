@@ -48,6 +48,51 @@ public sealed class TrackContinuityTests
     }
 
     [Fact]
+    public void RecoversRepeatedStationaryDetectionsAfterMotionStops()
+    {
+        var prior=Moving with {Dx=18};
+        EncounterSample[] path=[Sample(prior),Sample(),Sample(),Sample()];
+        TrackContinuity.Extend(path,[[],[Part(20)],[Part(20)],[Part(20)]],[2,4,6,8]);
+        Assert.All(path.Skip(1),frame=>
+        {
+            var part=Assert.Single(frame.Additional);
+            Assert.Equal(5,part.Id);
+            Assert.Equal(0,part.Dx);
+            Assert.Empty(frame.Objects);
+        });
+    }
+
+    [Fact]
+    public void TracksAcrossRankCutoffWithMeasuredReturn()
+    {
+        EncounterSample[] path=[Sample(Moving),Sample(),Sample(),Sample(Moving with {X=26,Samples=5})];
+        TrackContinuity.Extend(path,[[],Crowd(Part(22)),[Part(24)],[]],[2,4,6,8]);
+        Assert.Equal(22,Assert.Single(path[1].Additional).X);
+        Assert.Equal(24,Assert.Single(path[2].Additional).X);
+    }
+
+    [Fact]
+    public void HighRankRecoveryRejectsAmbiguousAndUnobservedCandidates()
+    {
+        foreach(ObjectTrack[] parts in new ObjectTrack[][] {[],[Part(22),Part(22)],[Part(20),Part(22)]})
+        {
+            EncounterSample[] path=[Sample(Moving),Sample(),Sample(Moving with {X=24,Samples=5})];
+            TrackContinuity.Extend(path,[[],parts,[]],[2,4,6]);
+            Assert.Empty(path[1].Additional);
+        }
+    }
+
+    [Fact]
+    public void ParallelStripOfDifferentThicknessCannotFillOneFrame()
+    {
+        var stripe=Moving with {Width=30,Height=4,Area=120};
+        EncounterSample[] path=[Sample(stripe),Sample(),Sample(stripe with {X=24,Samples=5})];
+        var thin=stripe with {Id=0,X=22,Height=3,Area=90,Samples=1};
+        TrackContinuity.Extend(path,[[],Crowd(thin),[]],[2,4,6]);
+        Assert.Empty(path[1].Additional);
+    }
+
+    [Fact]
     public void DoesNotBridgeMissingFramesOrReviveTopRankedAmbiguity()
     {
         EncounterSample[] path=[Sample(Moving),Sample(),Sample(),Sample(Moving with {X=26})];

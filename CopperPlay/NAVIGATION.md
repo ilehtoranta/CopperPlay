@@ -1161,3 +1161,19 @@ an experiment during paused learning, not a proof of safety between sampled
 frames or a real-time policy. Recall and execution remain gated by previously
 promoted evidence and per-phase observation checks. No external model
 credentials or picture data are stored in the learned memory.
+
+## Objective progress graphs
+
+ProgressGraph stores bounded, scope-specific observations. The caller verifies
+milestones and completions against exact snapshots and input traces. Failed or
+uncertain edges remain evidence only. Plan searches up to 4096 edge visits,
+preferring completion and otherwise deeper verified paths before comparing
+the requested reward. Safe minimizes cumulative confirmed risk and ignores
+depth. Unknown readings cannot satisfy constraints. The digest detects
+corruption and does not authenticate a source. Preflight before execution.
+
+OpeningAnalysis takes at least two 96 by 64 RGB samples. Construct a
+StrategySelector per session and pass only legal inputs and observed targets.
+Supply a confirmed action once per executed step. Repeated scenes can trigger
+temporary recovery. The recommendations are hypotheses, independent of graph
+verification and reward.

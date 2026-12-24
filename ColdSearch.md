@@ -1,9 +1,8 @@
 # Cold search
 
-## Development progress signals
+## Progress signals
 
-On the development builds use a local package with CopperPlayColdSearch,
-CopperPlayColdProgress and CopperPlayProgress enabled in the host. A matched
+CopperScreen enables cold progress by default with CopperPlay 0.4.0. A matched
 control must hold the counter steady before a gain can start a hypothesis.
 The first gain buys more exploration. A second supported gain contributes
 to progress. Exploration scores reflect advance frequency.
@@ -76,11 +75,7 @@ the exact prefixes remain replayable.
 
 ## CopperScreen offline probe
 
-Pack a unique development version into a local feed. Build
-`tools/LongplayProbe/LongplayProbe.csproj` in a private copy with
-`-p:CopperPlayBoundaryVersion=<development-version> -p:CopperPlayColdSearch=true`.
-Use an isolated restore so development references stay out of public lockfiles.
-The pinned 0.1.0 package predates this API.
+Build `tools/LongplayProbe/LongplayProbe.csproj` with the default CopperPlay 0.4.0 reference.
 
 Run the probe with `--offline-cold checkpoint new-report ROM disk attempts`.
 The probe uses the existing A500 profile, replays the saved prefix and runs

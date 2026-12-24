@@ -4,9 +4,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>CopperPlay</PackageId>
-    <Version>0.3.0</Version>
-    <PackageVersion>0.3.0</PackageVersion>
-    <PackageReleaseNotes>Resume adaptive recovery across checkpoints, measure sustained pace and learn from partial runs.</PackageReleaseNotes>
+    <Version>0.4.0</Version>
+    <PackageVersion>0.4.0</PackageVersion>
+    <PackageReleaseNotes>Learn encounter responses, adapt section controls and rank cold search routes by confirmed progress.</PackageReleaseNotes>
     <PackageTags>simulation;planning;navigation;control;learning;games</PackageTags>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
@@ -22,6 +22,6 @@
   </PropertyGroup>
   <ItemGroup>
     <None Update="CopperPlay.props" Pack="true" PackagePath="build/" />
-    <None Update="README.md;NAVIGATION.md" Pack="true" PackagePath="/" />
+    <None Update="README.md;NAVIGATION.md;ENCOUNTERS.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

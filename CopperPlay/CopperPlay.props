@@ -8,5 +8,8 @@
     <CopperPlaySupportsSectionPilot>true</CopperPlaySupportsSectionPilot>
     <CopperPlaySupportsAdjustmentMemory>true</CopperPlaySupportsAdjustmentMemory>
     <CopperPlaySupportsSectionCredit>true</CopperPlaySupportsSectionCredit>
+    <CopperPlaySupportsRouteProgress>true</CopperPlaySupportsRouteProgress>
+    <CopperPlaySupportsExtendedSearch>true</CopperPlaySupportsExtendedSearch>
+    <CopperPlaySupportsContinuationEvidence>true</CopperPlaySupportsContinuationEvidence>
   </PropertyGroup>
 </Project>

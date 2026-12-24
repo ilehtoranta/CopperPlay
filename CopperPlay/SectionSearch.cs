@@ -9,10 +9,14 @@ public sealed record SectionScore(int Boundary,int Shift,double Coverage,double 
     public int? ParentTrial {get;init;}
     public int? ComparedWith {get;internal set;}
     public int? AdjustmentIndex {get;internal set;}
+    public RouteProgress? Progress {get;init;}
     public int Supported {get;init;}
     public int Avoided {get;init;}
 }
-public sealed record SectionSearchResult(InputSegment[] Plan,SectionScore[] Trials,SectionScore? Winner);
+public sealed record SectionSearchResult(InputSegment[] Plan,SectionScore[] Trials,SectionScore? Winner)
+{
+    public ExtendedResult? Extension {get;init;}
+}
 
 // Compare at the same clock positions, even when control boundaries move.
 // The suffix beyond the editable prefix acts as a delayed outcome test.
@@ -64,10 +68,13 @@ public static class SectionSearch
         int[] times=Enumerable.Range(1,count).Select(i=>i*total/count).ToArray();
         cancel.ThrowIfCancellationRequested();
         var baseline=simulate(plan,times);
-        if(baseline.Length!=count || PaceTrace.Learn(baseline.Select(b=>b.Bars).ToArray()) is not {} gauge)
-            return unchanged;
-        var values=gauge.Values;
-        double high=values.OfType<long>().OrderDescending().ElementAt(count/8);
+        if(baseline.Length!=count) return unchanged;
+        var gauge=PaceTrace.Learn(baseline.Select(b=>b.Bars).ToArray());
+        bool visual=baseline.All(o=>o.View!=null);
+        bool measured=baseline.All(o=>o.GoalDistance is >=0 and <double.PositiveInfinity);
+        if(gauge==null && !visual && !measured) return unchanged;
+        var values=gauge?.Values??new long?[count];
+        double high=gauge==null ? 1 : values.OfType<long>().OrderDescending().ElementAt(count/8);
         if(high<=0) return unchanged;
 
         // Rank transitions by the integrated shortfall shortly after the change.
@@ -80,9 +87,13 @@ public static class SectionSearch
             if(DemonstrationPolicy.Same(plan[i],plan[i+1])) continue;
             double debt=0;
             for(int j=1;j<count;j++)
-                if(times[j]>=elapsed && times[j]<=elapsed+InputMacro.MaxDuration && values[j] is long v)
-                    debt+=(times[j]-times[j-1])*Math.Max(0,high-v);
-            if(debt>0) edges.Add((i,debt));
+                if(times[j]>=elapsed && times[j]<=elapsed+InputMacro.MaxDuration)
+                {
+                    if(measured) debt+=Math.Max(0,baseline[j].GoalDistance!.Value-baseline[j-1].GoalDistance!.Value)+1e-6;
+                    else if(values[j] is long v) debt+=(times[j]-times[j-1])*Math.Max(0,high-v);
+                    else if(gauge==null) debt+=times[j]-times[j-1];
+                }
+            if(debt>0 || visual) edges.Add((i,debt));
         }
         var ranked=edges.OrderByDescending(e=>e.Debt).ToArray();
         List<SectionScore> trials=[];
@@ -106,7 +117,7 @@ public static class SectionSearch
             Evaluate(trial,edge,shift,"timing");
         }
         var timingBest=best;
-        var edits=SectionStrategies.Alternatives(plan,editable,round,times,baseline,gauge).ToArray();
+        var edits=gauge==null ? Array.Empty<SectionStrategies.Edit>() : SectionStrategies.Alternatives(plan,editable,round,times,baseline,gauge).ToArray();
         foreach(var edit in edits)
         {
             var trial=plan.ToArray();
@@ -127,12 +138,13 @@ public static class SectionSearch
         }
         if(SectionStrategies.Sustain(plan,editable,round) is {} sustained)
             Evaluate(sustained,Enumerable.Range(0,editable).First(i=>!DemonstrationPolicy.Same(plan[i],sustained[i])),0,"sustain");
-        if(adaptive!=null)
+        if(adaptive!=null && gauge!=null)
         {
             // Give control changes and timing changes separate opportunities.
             // A fixed comparison stays eligible if the feedback branch loses.
             var retry=Enumerable.Range(0,trials.Count).Select(i=>(Index:i,Support:Preview(seeds[i],observed[i])))
                 .Where(x=>x.Support>=0).OrderByDescending(x=>x.Support)
+                .ThenByDescending(x=>trials[x.Index].Progress?.FrontierFields)
                 .ThenByDescending(x=>trials[x.Index].GainFields).Select(x=>x.Index).ToArray();
             foreach(int i in retry.DistinctBy(i=>trials[i].Strategy=="timing")
                 .Concat(retry).Distinct().Take(2))
@@ -175,10 +187,66 @@ public static class SectionSearch
                 }
             }
         }
+        // If no branch pulled ahead, probe a new continuation at a
+        // reproducible landmark. Rotate the starting point across rounds.
+        if(visual && !measured && !trials.Any(t=>t.Progress is {FrontierGain:>0}))
+        {
+            int offset=(int)((long)Math.Max(0,round)*7%editable);
+            for(int k=0;k<editable;k++)
+            {
+                int index=(offset+editable/2+k)%editable;
+                int at=plan.Take(index).Sum(a=>a.Fields);
+                int sample=Array.FindLastIndex(times,t=>t<=at);
+                if(sample<2 || sample>=count-2) continue;
+                if(RouteProgress.Measure(baseline[..(sample+1)],baseline[..(sample+1)],times[..(sample+1)]) is not {Aligned:true,Matches:>=3}) continue;
+                var alternate=plan.Take(editable).FirstOrDefault(a=>!DemonstrationPolicy.Same(a,plan[index]));
+                if(alternate==null) break;
+                var probe=plan.ToArray();
+                probe[index]=probe[index] with {Held=alternate.Held};
+                Evaluate(probe,index,0,"landmark");
+                break;
+            }
+        }
+        // Re-expand promising partial paths even if the remaining recorded
+        // controls failed. Re-rank after each pair of real simulations.
+        HashSet<int> expanded=[];
+        for(int depth=0;depth<2;depth++)
+        {
+            int parent=Enumerable.Range(0,trials.Count)
+                .Where(i=>!expanded.Contains(i) && trials[i].Progress is {FrontierGain:>0})
+                .OrderByDescending(i=>trials[i].Progress!.FrontierFields)
+                .ThenByDescending(i=>trials[i].Progress!.FrontierGain)
+                .ThenByDescending(i=>trials[i].Strategy=="frontier")
+                .FirstOrDefault(-1);
+            if(parent<0) break;
+            expanded.Add(parent);
+            var seed=seeds[parent];
+            int target=trials[parent].Progress!.FrontierFields;
+            int edge=0,end=seed[0].Fields;
+            while(edge<editable-1 && end<=target) end+=seed[++edge].Fields;
+            // A lead in the immutable suffix can only be influenced by
+            // changing the last editable hold.
+            if(end-seed[edge].Fields<target && edge+1<editable) edge++;
+            // Change the next slot, or the final slot for a terminal lead. Try a new
+            // continuation with controls already demonstrated by this host.
+            var choices=plan.Take(editable).DistinctBy(a=>string.Join("+",a.Held))
+                .Where(a=>!DemonstrationPolicy.Same(a,seed[edge])).ToArray();
+            for(int k=0;k<Math.Min(2,choices.Length);k++)
+            {
+                var trial=seed.ToArray();
+                var action=choices[((long)Math.Max(0,round)+depth+k)%choices.Length];
+                for(int j=edge;j<Math.Min(editable,edge+1+k);j++)
+                    trial[j]=trial[j] with {Held=action.Held};
+                if(seeds.Append(plan).Any(p=>p.Zip(trial).All(pair=>pair.First.Fields==pair.Second.Fields &&
+                    DemonstrationPolicy.Same(pair.First,pair.Second)))) continue;
+                Evaluate(trial,edge,0,"frontier",null,parent);
+            }
+        }
         return new(best,trials.ToArray(),winner);
 
         int Preview(InputSegment[] seed,PaceObservation[] samples)
         {
+            if(gauge==null) return -1;
             // Screen for a first intervention only. Subsequent choices must
             // use the actual new branch, never this prerecorded suffix.
             var pilot=new SectionPilot(plan,seed,editable,baseline,times,gauge,learning);
@@ -207,8 +275,16 @@ public static class SectionSearch
             cancel.ThrowIfCancellationRequested();
             var after=pilot==null ? simulate(trial,times):adaptive!(trial,times,pilot);
             if(after.Length!=count) return null;
-            var readings=after.Select(o=>gauge.Read(o.Bars)).ToArray();
-            bool tracks=Tracks(baseline,after);
+            var readings=after.Select(o=>gauge?.Read(o.Bars)).ToArray();
+            var progress=RouteProgress.Measure(baseline,after,times);
+            // A detour may leave the reference entirely. Admit a visual
+            // rejoin only with a recent sustained lead, a comparable final
+            // segment and the independent spatial finish check.
+            int tail=Math.Max(5,count/5);
+            bool rejoins=progress is {Advances:true,FrontierGain:>0} &&
+                progress.FrontierFields>=times[^3] && Tracks(baseline[^tail..],after[^tail..]);
+            bool tracks=progress?.Aligned!=false &&
+                (progress?.DistanceGain!=null || rejoins || Tracks(baseline,after));
             var gains=new double[4];
             var covered=new int[4];
             for(int j=1;j<count;j++)
@@ -225,21 +301,21 @@ public static class SectionSearch
                 }
             }
             double gain=gains.Sum(),coverage=covered.Sum()/(double)total;
-            bool accept=tracks && coverage>=.8 && covered.All(t=>t>=.15*total) &&
+            bool paceImproved=coverage>=.8 && covered.All(t=>t>=.15*total) &&
                 gain>=Math.Max(1,total*.002) && gains[^1]>=0 && gains.Min()>=-gain*.25;
+            bool accept=tracks && (progress?.Advances??paceImproved);
             var score=new SectionScore(edge,shift,coverage,gain,gains,tracks,accept)
             {
-                Supported=pilot?.Support??0,Avoided=pilot?.Avoided??0,
+                Progress=progress,Supported=pilot?.Support??0,Avoided=pilot?.Avoided??0,
                 Strategy=strategy,ParentTrial=parent,Adjustments=prefixChanges??pilot?.Changes.ToArray()??[],
                 ChangedControls=Enumerable.Range(0,editable).Where(i=>!DemonstrationPolicy.Same(plan[i],trial[i])).ToArray()
             };
             trials.Add(score);
-            if(adaptive!=null && parent==null)
-            {
-                seeds.Add(trial);
-                observed.Add(after);
-            }
-            if(accept && (winner==null || gain>winner.GainFields)) (best,winner)=(trial,score);
+            seeds.Add(trial);
+            if(adaptive!=null && parent==null) observed.Add(after);
+            static double Rank(SectionScore s)=>s.Progress?.DistanceGain??s.Progress?.LeadFields??0;
+            if(accept && (winner==null || Rank(score)>Rank(winner) ||
+               Rank(score)==Rank(winner) && gain>winner.GainFields)) (best,winner)=(trial,score);
             return after;
         }
     }

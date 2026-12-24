@@ -963,3 +963,96 @@ provides a lesson. For these records RemainingFields is positive and Exit
 stores the mean late difference. The full route score and image checks
 still decide which strategy to retain. The horizon ends with the available
 recording, which may be short of the objective.
+
+## Objective progress during section practice
+
+Supply PaceObservation.GoalDistance for a common objective in stable units
+with smaller values closer to the goal. The last three samples must improve
+on both the initial reference distance and the simultaneous reference
+readings. A complete distance trace supports timing search without a gauge.
+
+For visual comparison, supply PaceObservation.View from RouteProgress.Encode
+at the same increasing field offsets on both branches. With or without a learned gauge,
+the search proposes edits and tests whether they reach distinctive reference
+images earlier in order. It checks the median of recent leads and compares
+local regions at the expected arrival and actual finish. A higher gauge alone
+cannot win or earn positive adjustment credit with this evidence. Missing or
+ambiguous samples can prevent promotion. Older integrations supplying neither
+signal retain gauge scoring.
+
+This estimates progress along the demonstrated path. It assumes that path
+leads toward the objective. Moving backgrounds or timers can mimic progress,
+and a different valid route or a changed overlay can fail the finish check.
+Verify completion separately. CopperScreen collects visual samples in section
+practice when built with the package capability COPPERPLAY_ROUTE_PROGRESS.
+
+### Exploring continuations
+
+FrontierFields records the latest sample with three nearby ordered matches
+ahead of the reference or three consecutive improvements in goal distance.
+FrontierGain is the smallest advantage in that run of three. Both are search
+signals only. A branch can lose its lead and still suggest where to try a
+different action.
+
+If visual practice finds no advance, it tries a changed hold at a distinctive
+landmark, rotating the starting point by round. Two expansion rounds each
+test up to two continuations from the latest sustained advantage, ranking
+again after simulation. The trials record ParentTrial and Strategy. Only
+observed control sets are recombined. Slot durations and the frozen suffix
+stay intact. The section length is fixed, so this explores new paths within
+the practice horizon.
+
+A detour can pass the visual comparison if the final segment matches, a
+sustained lead reaches the last three samples and the spatial finish checks
+pass. With reliable goal distances, divergent scenery is allowed. The host
+still decides whether a proposed prefix is safe to store and replay.
+
+### Extending a recorded section
+
+ExtendedSearch.Explore takes an additional field budget and a simulator.
+The host invokes it during practice when the fixed-duration search finds no
+winner. The maximum extension is half the recorded duration, bounded by the
+remaining field budget and available input slots. At least 144 extra fields
+and two distinct observed held sets are needed. Samples at and after the
+recorded boundary are used for progress comparisons.
+
+The first wave changes a contiguous third of the editable input slots at
+three different positions. It leaves protected slots in place and appends
+controls from the observed repertoire. A second wave extends the progress
+leader and a visually different candidate, testing two continuations each.
+Both waves compare against a real equal-duration simulation that continues
+holding the last input. A complete search costs up to nine extra simulations.
+A first-wave advantage is provisional. The full-length candidate must
+sustain a distance advantage or show a visual lead with a comparable finish.
+
+SectionSearchResult.Extension contains the complete experimental plans and
+their parent indices. The host checks a selected editable prefix against its
+normal handoff and momentum rules before saving. Appended controls stay in
+practice. The visual comparison cannot establish completion or infer the
+meaning of a terminal animation. A terminated game may have no useful
+progress signal beyond its last recorded frame.
+
+### Independent continuation evidence
+
+During extended practice the host forks a private snapshot at the sixth
+sample from the end. For the last five intervals it substitutes a different
+previously observed held set at each input boundary and supplies synchronized
+PaceObservation.AlternateView images. This leaves the main replay untouched.
+
+ContinuationEvidence.Assess learns persistent, changing fields from the
+first twelve samples of each branch. It compares normal scene movement
+with the visible effect of the intervention. Responsive motion accompanied
+by a retained gauge supports Playing. A moving, irregular cumulative counter
+can support Advancing. No response, little movement and the loss of a
+previously active gauge suggest LikelyFailure. Inconclusive probes yield
+Unknown. A gauge can remain visible during a pause, controls can be delayed,
+and a cumulative counter can count costs. These states are practice evidence
+and cannot certify a win.
+
+ExtendedSearch checks both the intermediate and final horizons. It can
+promote continued play over a likely stopped reference, or a stronger
+counter trend over the same field on the control branch, at both horizons.
+An explicit goal distance takes precedence. ReferenceEvidence reports
+both controls. SurvivingReference returns the extended original plan when
+it stays active at both horizons. The host still applies the existing
+prefix checks and does not automatically play or save an experimental tail.

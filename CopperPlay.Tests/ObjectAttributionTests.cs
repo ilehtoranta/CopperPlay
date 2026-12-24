@@ -55,6 +55,89 @@ public sealed class ObjectAttributionTests
         Assert.Equal(10,result.Cause.ReorderedOnsetField);
     }
 
+    static AttributionTrial GroupTrial(int spacing=0)
+    {
+        var trial=Trial();
+        ObjectTrack Part(ObjectTrack root)=>Track(8,root.X+spacing,27);
+        var root=trial.Origin[1];
+        trial=trial with {Origin=[..trial.Origin,Part(root)],
+            OriginGroups=[new(root.Id,[root,Part(root)],2)]};
+        for(int p=0;p<4;p++)
+        for(int i=0;i<trial.Times.Length;i++)
+        {
+            var frame=trial.Paths[p][i];
+            var target=frame.Objects[1];
+            if(p==3 || spacing!=0) frame.Objects[0]=frame.Objects[0] with {Y=27};
+            trial.Paths[p][i]=frame with {Objects=[..frame.Objects,Part(target)],
+                Groups=[new(target.Id,[target,Part(target)],i+3)]};
+        }
+        return trial;
+    }
+
+    [Fact]
+    public void RepeatedContactsMayTouchDifferentMembersOfTheSameObject()
+    {
+        var trial=GroupTrial();
+        var result=ObjectAttribution.Assess(trial,Place);
+        var cause=Assert.IsType<ObjectCause>(result.Cause);
+        Assert.Equal(2,cause.Target.Id);
+        Assert.Equal(2,cause.Group!.TargetHit);
+        Assert.Equal(8,cause.Group.ReorderedTargetHit);
+        Assert.Equal(1,cause.Group.ResponderHit);
+        Assert.Equal(4,result.PrimaryEvidence!.GroupedPairs);
+        Assert.Single(result.Original);
+        var saved=JsonSerializer.Deserialize<ObjectCause>(JsonSerializer.Serialize(cause))!;
+        Assert.True(ObjectAttribution.Valid(saved,trial.Times[^1]));
+        Assert.False(ObjectAttribution.Valid(saved with {Group=saved.Group! with {TargetHit=99}},trial.Times[^1]));
+
+        // Without shared evidence these are two unrelated contacts.
+        Assert.Null(ObjectAttribution.Identify(trial with {OriginGroups=[]},Place));
+    }
+
+    [Fact]
+    public void AVisiblePartCanVetoRecoveryWhileAnotherIsMissing()
+    {
+        var trial=GroupTrial();
+        var frame=trial.Paths[0][0];
+        frame.Objects[0]=frame.Objects[0] with {X=frame.Objects[1].X-6};
+        trial.Paths[0][0]=frame with {Objects=frame.Objects[..^1]};
+        var result=ObjectAttribution.Assess(trial,Place);
+        Assert.True(result.PrimaryEvidence!.PossibleContactDuringGap>0);
+        Assert.True(result.PrimaryEvidence.GroupedLostTrack>0);
+        Assert.Null(result.Cause);
+    }
+
+    [Fact]
+    public void AnEmptyCornerOfAGroupCannotMakeContact()
+    {
+        var trial=GroupTrial(8);
+        var result=ObjectAttribution.Assess(trial,Place);
+        Assert.True(result.PrimaryEvidence!.GroupedPairs>0);
+        Assert.Empty(result.Original);
+        Assert.Empty(result.Reordered);
+        Assert.Null(result.Cause);
+    }
+
+    [Fact]
+    public void EveryMemberMustClearTheBypassAndRemainMeasured()
+    {
+        var trial=GroupTrial();
+        int i=Array.IndexOf(trial.Times,8);
+        var bypass=trial.Paths[1][i];
+        bypass.Objects[0]=bypass.Objects[0] with {X=bypass.Objects[1].X-6,Y=27};
+        Assert.Null(ObjectAttribution.Identify(trial,Place));
+
+        trial=GroupTrial();
+        bypass=trial.Paths[1][i];
+        trial.Paths[1][i]=bypass with {Objects=bypass.Objects[..^1]};
+        Assert.Null(ObjectAttribution.Identify(trial,Place));
+
+        trial=GroupTrial();
+        var step=trial.Paths[3][Array.IndexOf(trial.Times,6)];
+        step.Groups[0]=step.Groups[0] with {Missing=1};
+        Assert.Null(ObjectAttribution.Identify(trial,Place));
+    }
+
     [Fact]
     public void RejectsDisagreementBetweenExperiments()
     {
@@ -129,6 +212,7 @@ public sealed class ObjectAttributionTests
         Assert.Equal(6,calls);
         Assert.NotNull(trial.ShortComparison);
         Assert.Equal(14,ObjectAttribution.Identify(trial,Place)!.ReorderedOnsetField);
+        Assert.Equal(ExposureOutcome.LongerSupported,ObjectAttribution.Assess(trial,Place).Exposure!.Outcome);
         trial.Paths[2]=data.Paths[0];
         Assert.Null(ObjectAttribution.Identify(trial,Place));
         trial.ShortComparison![0]=data.Paths[0];
@@ -155,6 +239,25 @@ public sealed class ObjectAttributionTests
         Assert.Null(ObjectAttribution.Identify(t,Place));
         t.Paths[3][0]=frame;
         frame.Objects[1]=frame.Objects[1] with {X=39};
+        Assert.Null(ObjectAttribution.Identify(t,Place));
+    }
+
+    [Fact]
+    public void ReserveCanContinueAnEstablishedIdentityWithoutNominatingNewOnes()
+    {
+        var t=Trial();
+        var original=ObjectAttribution.Assess(t,Place);
+        var path=t.Paths[0];
+        var target=path[1].Objects[1];
+        path[1]=path[1] with {Objects=path[1].Objects.Where(o=>o.Id!=target.Id).ToArray()};
+        Assert.Null(ObjectAttribution.Identify(t,Place));
+        path[1]=path[1] with {Additional=[target,Track(100,39)]};
+        var restored=ObjectAttribution.Assess(t,Place);
+        Assert.Equal(original.Cause,restored.Cause);
+        Assert.Equal(original.PrimaryEvidence!.EligiblePairs,restored.PrimaryEvidence!.EligiblePairs);
+        path[1]=path[1] with {Additional=[target with {Missing=1}]};
+        Assert.Null(ObjectAttribution.Identify(t,Place));
+        path[1]=path[1] with {Additional=[target,target]};
         Assert.Null(ObjectAttribution.Identify(t,Place));
     }
 
@@ -196,6 +299,46 @@ public sealed class ObjectAttributionTests
         Assert.NotNull(weak.ShortComparison);
         Assert.Equal("conflicting short exposure",ObjectAttribution.Assess(weak,Place).Reason);
         Assert.Null(Run(.54).ShortComparison);
+    }
+
+    [Fact]
+    public void ARepeatableTimingEffectDoesNotNeedOrImplyAnObject()
+    {
+        var t=Trial();
+        t.Paths[2]=t.Paths[0];
+        t.Paths[3]=t.Paths[1];
+        foreach(var path in t.Paths)
+            for(int i=0;i<path.Length;i++) path[i]=path[i] with {Objects=[]};
+        var result=ObjectAttribution.Assess(t,Place);
+        Assert.Null(result.Cause);
+        var timing=result.Exposure!;
+        Assert.Equal(ExposureOutcome.ShortSupported,timing.Outcome);
+        Assert.Equal(10,timing.OnsetField);
+        Assert.Equal(6,timing.SwitchField);
+        Assert.True(timing.AfterSwitchGain>timing.OrderGain);
+        t.Paths[2]=[..t.Paths[2]];
+        t.Paths[2][^1]=t.Paths[2][^1] with {Pace=.5};
+        Assert.Equal(ExposureOutcome.Faded,ObjectAttribution.Assess(t,Place).Exposure!.Outcome);
+        t.Paths[2][^1]=t.Paths[2][^1] with {Pace=.3};
+        Assert.Equal(ExposureOutcome.Reversed,ObjectAttribution.Assess(t,Place).Exposure!.Outcome);
+        t.Paths[2]=t.Paths[1];
+        t.Paths[3]=t.Paths[0];
+        Assert.Equal(ExposureOutcome.Conflicting,ObjectAttribution.Assess(t,Place).Exposure!.Outcome);
+    }
+
+    [Fact]
+    public void OddOrderRequiresBothSequencesToSwitchBeforeTheOnset()
+    {
+        var odd=Place with {First=Place.First with {Fields=9},Second=Place.Second with {Fields=9}};
+        ExposureEvidence Check(int onset)
+        {
+            var trial=ObjectAttribution.Experiment(odd,[],(plan,times)=>
+                times.Select(t=>new EncounterSample([],[.2],plan[0].Held[0]=="a" && t>=onset ? .8 : .5)).ToArray());
+            return ObjectAttribution.Assess(trial,odd).Exposure!;
+        }
+        Assert.Equal(5,Check(6).SwitchField);
+        Assert.Equal(ExposureOutcome.Inconclusive,Check(4).Outcome);
+        Assert.Equal(ExposureOutcome.ShortSupported,Check(6).Outcome);
     }
 
     static AttributionTrial NestedTrial(int secondChange=4)

@@ -43,6 +43,28 @@ public sealed class IdentityTests
     }
 
     [Fact]
+    public void ReplaysEveryDetectionFromAnIndependentFork()
+    {
+        var start=Moving();
+        List<ObjectTrack[]> frames=[];
+        var first=start.ObserveWithDetections(Frame(42),192,frames.Add);
+        var second=first.ObserveWithDetections(Frame(45),192,frames.Add);
+        EncounterSample[] samples=[new([],[.2],.6),new([],[.3],.5)];
+        var trial=new AttributionTrial(start.Objects,[2,4],[samples,samples,samples,samples]);
+        var capture=new DetectionReplay(start,2,Enumerable.Range(0,4).Select(_=>frames.ToArray()).ToArray());
+        var result=capture.Reobserve(trial);
+        foreach(var path in result.Paths)
+        {
+            Assert.Equal(first.Objects,path[0].Objects);
+            Assert.Equal(second.Objects,path[1].Objects);
+            Assert.Equal(.5,path[1].Pace);
+        }
+        Assert.Empty(samples[0].Objects);
+        Assert.Throws<InvalidDataException>(()=>capture.Reobserve(trial with {Times=[4,2]}));
+        Assert.Throws<InvalidDataException>(()=>capture.Reobserve(trial with {Origin=[]}));
+    }
+
+    [Fact]
     public void FollowsAnimatedColourAndScaleInBothDirections()
     {
         var view=Moving();

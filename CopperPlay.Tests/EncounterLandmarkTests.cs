@@ -51,6 +51,26 @@ public sealed class EncounterLandmarkTests
     }
 
     [Fact]
+    public void TimingEvidencePrioritizesOnlyAMatchedPracticeRetest()
+    {
+        var lesson=Evaluate(Samples(.5,.5,.5,.8,.8,.8))!;
+        var memory=new EncounterMemory();
+        var other=lesson with {Source="other",Second=new(["c"],12,0,0)};
+        memory.LearnPlace(lesson);
+        memory.LearnPlace(other);
+        Assert.Null(memory.SuggestTrial("scope",Original,.5,0,A));
+        var evidence=new ExposureEvidence(ExposureOutcome.LongerSupported,true,.1,0,.1,.15,.2,12,16);
+        Assert.True(memory.LearnPlace(lesson with {Exposure=evidence}));
+        memory=JsonSerializer.Deserialize<EncounterMemory>(JsonSerializer.Serialize(memory))!;
+        Assert.Equal(2,memory.Places.Count);
+        Assert.Equal("b",memory.SuggestTrial("scope",Original,.5,0,A)!.Held.Single());
+        Assert.False(EncounterMemory.Valid(lesson with {Exposure=evidence with {AfterSwitchGain=-.1}}));
+        Assert.False(EncounterMemory.Valid(lesson with {Exposure=evidence with {SwitchField=6}}));
+        Assert.True(memory.LearnPlace(other with {Exposure=evidence}));
+        Assert.Null(memory.SuggestTrial("scope",Original,.5,0,A));
+    }
+
+    [Fact]
     public void DetectsBetweenSamplePassOnlyWithContinuousIdentities()
     {
         var pair=new Encounter(1,2,1,2,new double[EncounterProbe.Features]);

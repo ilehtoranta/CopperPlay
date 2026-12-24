@@ -56,7 +56,9 @@ internal sealed class AttributionTracks
             var map=Bindings.ToDictionary(b=>b.Local[p]);
             Paths[p]=raw[p].Select((s,k)=>s with
             {
-                Objects=s.Objects.Where(o=>map.TryGetValue(o.Id,out var b) && k>=b.Start-1)
+                Objects=s.Objects.Where(o=>o.Missing==0 && map.TryGetValue(o.Id,out var b) && k>=b.Start-1)
+                    .Select(o=>o with {Id=map[o.Id].Track.Id}).ToArray(),
+                Additional=s.Additional.Where(o=>map.TryGetValue(o.Id,out var b) && k>=b.Start)
                     .Select(o=>o with {Id=map[o.Id].Track.Id}).ToArray()
             }).ToArray();
         }

@@ -66,6 +66,7 @@ public sealed record PlaceEffect(string Section,string Source,byte[][] History,d
     InputSegment First,InputSegment Second,double Immediate,double Recovery,double MeanGain)
 {
     public ObjectCause? Cause {get;init;}
+    public ExposureEvidence? Exposure {get;init;}
 }
 
 public sealed partial class EncounterMemory
@@ -77,8 +78,11 @@ public sealed partial class EncounterMemory
         e.First.Fields==e.Second.Fields && e.First.Fields is >=3 and <=60 &&
         DemonstrationPolicy.Movable(e.First) && DemonstrationPolicy.Movable(e.Second) &&
         !DemonstrationPolicy.Same(e.First,e.Second) &&
+        Math.Abs(e.MeanGain) is >=.025 and <=1 &&
+        (e.Exposure==null || e.Exposure.Valid(e.First.Fields) &&
+            (!e.Exposure.Supported || Math.Sign(e.Exposure.HoldGain)==Math.Sign(e.MeanGain))) &&
         (e.Cause==null || ObjectAttribution.Valid(e.Cause,EncounterProbe.Deadlines(e.First.Fields)[^1])) &&
-        e.Immediate is >=-1 and <=1 && e.Recovery is >=-1 and <=1 && Math.Abs(e.MeanGain) is >=.025 and <=1;
+        e.Immediate is >=-1 and <=1 && e.Recovery is >=-1 and <=1;
 
     public bool LearnPlace(PlaceEffect e)
     {
@@ -89,11 +93,13 @@ public sealed partial class EncounterMemory
             // Replaying an older lesson can supply its missing attribution.
             // Do not count the same source twice or attach it to another test.
             var old=Places[prior];
-            if(old.Cause!=null || e.Cause==null || old.First.Fields!=e.First.Fields ||
+            bool addCause=old.Cause==null && e.Cause!=null;
+            bool addTiming=old.Exposure==null && e.Exposure!=null;
+            if(!(addCause || addTiming) || old.First.Fields!=e.First.Fields ||
                 !DemonstrationPolicy.Same(old.First,e.First) || !DemonstrationPolicy.Same(old.Second,e.Second) ||
                 Math.Sign(old.MeanGain)!=Math.Sign(e.MeanGain) || old.Entry!=e.Entry || old.Trend!=e.Trend ||
                 !old.History.Zip(e.History,(a,b)=>a.SequenceEqual(b)).All(same=>same)) return false;
-            Places[prior]=e;
+            Places[prior]=old with {Cause=old.Cause??e.Cause,Exposure=old.Exposure??e.Exposure};
             return true;
         }
         Places.Add(e);
@@ -107,11 +113,16 @@ public sealed partial class EncounterMemory
             Math.Abs(entry-p.Entry)<=.09 && Math.Abs(trend-p.Trend)<=.09 &&
             (DemonstrationPolicy.Same(p.First,proposed)||DemonstrationPolicy.Same(p.Second,proposed)))
             .Select(p=>(Error:EncounterLandmarks.Error(history,p.History),
+                Supported:p.Exposure?.Supported==true,
                 Other:DemonstrationPolicy.Same(p.First,proposed)?p.Second:p.First))
             .Where(m=>m.Error<=10).OrderBy(m=>m.Error).ToArray();
-        if(matches.Length==0 || matches.Any(m=>m.Error<matches[0].Error+3 &&
-            !DemonstrationPolicy.Same(m.Other,matches[0].Other))) return null;
-        return matches[0].Other;
+        if(matches.Length==0) return null;
+        // Only break ties between equally close practice experiments.
+        // Never use timing evidence alone to inject an input in performance.
+        var nearby=matches.TakeWhile(m=>m.Error<matches[0].Error+3).ToArray();
+        if(nearby.Any(m=>m.Supported)) nearby=nearby.Where(m=>m.Supported).ToArray();
+        if(nearby.Any(m=>!DemonstrationPolicy.Same(m.Other,nearby[0].Other))) return null;
+        return nearby[0].Other;
     }
 
     // Distinguish a local route consequence from evidence about a named

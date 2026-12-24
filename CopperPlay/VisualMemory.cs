@@ -16,8 +16,12 @@ public sealed record ObjectTrack(int Id,int Color,int X,int Y,int Width,int Heig
 }
 public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,int NextId)
 {
+    public ObjectGroup[] Groups {get;init;}=[];
+    public ComponentLink[] Links {get;init;}=[];
     // A separate bounded reserve keeps established tracks across crowding.
     public ObjectTrack[] Reserve {get;init;}=[];
+    public ObjectTrack[] MeasuredReserve()=>Reserve.Where(o=>o.Missing==0).ToArray();
+
     public static VisualMemory Empty { get; }=new([],[],1);
 
     public ControlPreview Compare(ControlPreview preview,VisualMemory actual,VisualMemory idle)
@@ -26,12 +30,12 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
             from a in actual.Indicators where a.Missing==0 && SameField(f,a)
             from b in idle.Indicators where b.Missing==0 && SameField(f,b) && a.Value!=b.Value
             select new IndicatorDelta(f.Kind,f.X,f.Y,a.Value,b.Value);
-        var objects=from f in Objects where f.Samples>=2 && f.Missing==0
-            join a in actual.Objects on f.Id equals a.Id
-            join b in idle.Objects on f.Id equals b.Id
+        var objects=from f in this.ForMotion() where f.Samples>=2 && f.Missing==0
+            join a in actual.ForMotion() on f.Id equals a.Id
+            join b in idle.ForMotion() on f.Id equals b.Id
             where a.Missing==0 && b.Missing==0 && (a.Dx!=b.Dx || a.Dy!=b.Dy)
             select new TrackDelta(f.Id,a.Dx-b.Dx,a.Dy-b.Dy);
-        return preview with {Indicators=indicators.Take(6).ToArray(),Objects=objects.Take(6).ToArray()};
+        return preview with {Indicators=indicators.Take(6).ToArray(),Objects=ComponentGroups.DistinctMotion(Groups,actual,idle,objects).Take(6).ToArray()};
     }
 
     // Look for framed strips in either orientation. Measure occupied length
@@ -92,11 +96,18 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
         if(prior<=0 || next<=0 || prior==next) return this;
         int Scale(int value)=>(int)Math.Round(value*(double)next/prior);
         ObjectTrack Adjust(ObjectTrack o)=>o with {Dx=Scale(o.Dx),Dy=Scale(o.Dy)};
-        return this with {Objects=Objects.Select(Adjust).ToArray(),Reserve=Reserve.Select(Adjust).ToArray()};
+        return this with {Objects=Objects.Select(Adjust).ToArray(),Reserve=Reserve.Select(Adjust).ToArray(),
+            Groups=Groups.Select(g=>g.SplitFrom is {} a ? g with {SplitFrom=Adjust(a)} : g).ToArray()};
     }
 
     public VisualMemory Observe(int[] image,int width,IEnumerable<Indicator>? numbers=null,
-        CameraMotion camera=default)
+        CameraMotion camera=default)=>ObserveCore(image,width,numbers,camera,null);
+
+    public VisualMemory ObserveWithDetections(int[] image,int width,Action<ObjectTrack[]> capture)=>
+        ObserveCore(image,width,null,default,capture);
+
+    private VisualMemory ObserveCore(int[] image,int width,IEnumerable<Indicator>? numbers,
+        CameraMotion camera,Action<ObjectTrack[]>? capture)
     {
         if(width<=0 || image.Length==0 || image.Length%width!=0) throw new ArgumentException();
         int height=image.Length/width;
@@ -115,7 +126,7 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
             fields.Add(hit with {Samples=old.Samples+1,Changes=old.Changes+(old.Value!=hit.Value?1:0)});
         }
         fields.AddRange(readings);
-        var candidates=Components(image,width,height,fields);
+        var candidates=Components(image,width,height,fields,capture==null ? 64 : 192);
         for(int index=0;index<candidates.Count;index++)
         {
             var part=candidates[index];
@@ -127,7 +138,14 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
                     bits|=1<<(4*y+x);
             candidates[index]=part with {Shape=(ushort)bits};
         }
-        return Associate(fields,candidates,camera);
+        capture?.Invoke(candidates.ToArray());
+        return AssociateFrame(fields,candidates,camera);
+    }
+
+    internal VisualMemory AssociateFrame(List<Indicator> fields,List<ObjectTrack> candidates,CameraMotion camera)
+    {
+        var after=Associate(fields,candidates.Count>64 ? candidates.GetRange(0,64) : candidates,camera);
+        return ComponentGroups.Update(this,after,candidates,camera);
     }
 
     private VisualMemory Associate(List<Indicator> fields,List<ObjectTrack> candidates,CameraMotion camera)
@@ -230,7 +248,7 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
         (a.Kind=="number" ? Math.Min(Math.Abs((long)a.X-b.X),Math.Abs((long)a.X+a.Width-b.X-b.Width))<=2 :
         a.X==b.X && a.Width==b.Width);
 
-    private static List<ObjectTrack> Components(int[] image,int w,int h,List<Indicator> fields)
+    private static List<ObjectTrack> Components(int[] image,int w,int h,List<Indicator> fields,int limit)
     {
         var seen=new bool[image.Length];
         var queue=new Queue<int>();
@@ -257,6 +275,6 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
                 fields.Any(f=>l<f.X+f.Width && r>=f.X && t<f.Y+f.Height && b>=f.Y)) continue;
             parts.Add(new(0,color,(l+r)/2,(t+b)/2,r-l+1,b-t+1,count));
         }
-        return parts.OrderByDescending(p=>p.Area).Take(64).ToList();
+        return parts.OrderByDescending(p=>p.Area).Take(limit).ToList();
     }
 }

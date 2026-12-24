@@ -3,7 +3,13 @@ namespace CopperPlay;
 // The two tracks are interchangeable. Proximity is an observed route
 // distinction, not proof of a collision or of which object is controlled.
 public sealed record Encounter(int First,int Second,int ColourA,int ColourB,double[] Context);
-public sealed record EncounterSample(ObjectTrack[] Objects,double[] Scene,double? Pace);
+public sealed record EncounterSample(ObjectTrack[] Objects,double[] Scene,double? Pace)
+{
+    // Extra measurements may continue an existing identity. They cannot
+    // nominate new candidates or extend the shared prefix.
+    public ObjectGroup[] Groups {get;init;}=[];
+    public ObjectTrack[] Additional {get;init;}=[];
+}
 public sealed record RouteEffect(string Section,string Source,int ColourA,int ColourB,double[] Context,
     InputSegment Approach,InputSegment Bypass,double Immediate,double Recovery,double MeanGain);
 public sealed record RouteChoice(InputSegment Input,double Gain,int Support);

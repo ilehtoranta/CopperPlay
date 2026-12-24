@@ -818,6 +818,150 @@ colours from prior clean frames. Practice branches cannot train the reader.
 
 PaceMemory keeps up to 64 corrections. One observation authorizes reuse at an
 exact match. Transfer within the section requires two distinct matching sources
-that agree on the pulse, with similar recent motion and gauge readings. Forward
+that agree on the controls, with similar recent motion and gauge readings.
+For unfamiliar hold lengths, at least one example must also be a close visual
+and motion match. Holds outside a factor of two are excluded. The learned
+fraction of each hold is weighted by similarity and rescaled to the proposed
+duration, capped by the longest supporting pulse. Conflicting controls veto
+the transfer. The host spends the remaining time on the original input. Forward
 execution uses stored evidence without rewinds. These local comparisons do
 not certify a checkpoint or replace independent outcome verification.
+
+### Forward feedback
+
+Each NearMiss instance owns a PaceFeedback monitor for its section. The host
+reports completed holds, including both parts of a corrected input. The
+monitor follows the same visual gauge for three proposal durations (bounded
+to 30–240 fields). Missing evidence, a changed control combination or a
+drop from the observed peak blocks further corrections for that window.
+
+While the gauge rises, the agent keeps its own proposed controls. If a gain
+stalls for at least the original pulse duration, a fresh matching suggestion
+can receive one follow-up at half the smaller pulse duration, rounded down.
+The remainder stays with the original proposal. This never extends the input
+deadline. The monitor is transient and resets when transitions are cleared,
+including on a fresh replay. It does not update persistent lessons or score
+checkpoint success. Practice and speculative branches do not feed it.
+
+### Section-wide timing search
+
+During practice, SectionSearch scores the current route plus the remaining
+recorded controls from its source run. The available recording can end
+before the objective. Only the supported prefix is editable. Up to four
+trials shift the boundary between two consecutive holds in either direction,
+preserving their combined duration. The search ranks transitions by the
+subsequent integrated gauge deficit and rotates through them across rounds.
+
+A separate reader observes each replay at matching elapsed fields. Only
+intervals with both endpoints measured on both branches contribute. The
+score integrates their gauge difference in four equal-time quarters and
+divides by the reference run's upper-range reading. GainFields is an estimate
+in equivalent fields of progress, not elapsed time saved. The gauge must
+cover at least 80% overall and 60% of each quarter. The last quarter must
+not lose ground, and no quarter can lose more than a quarter of the total gain.
+
+A local ordered image comparison allows modest shifts in arrival times. The
+host rechecks the original anchors and handoff motion before storing a prefix.
+Without a measurable comparison it can still use the existing shorter-route
+experiments. Neither a gauge increase nor an accepted prefix verifies an
+objective. Forward execution uses stored inputs and checks the images
+without searching or restoring practice branches.
+
+### Alternative section strategies
+
+SectionSearch also evaluates control choices in practice. It transfers
+sequences of three to five held sets from visually similar approaches with
+better mean gauge readings and stronger gains relative to entry. The original
+time slots remain fixed. At most two disjoint replacements are chosen in
+different elapsed-time quarters. Practice rounds rotate the first quarter
+and vary sequence length.
+
+Each replacement is replayed alone, then together when both exist. A winning
+timing change can also be replayed with the replacements. A separate policy
+tests maintaining a held set through a recurring brief interruption of the
+same kind throughout the editable prefix. The policy rotates among observed
+patterns in subsequent rounds. No new button combination is synthesized.
+
+The maximum per search is one baseline, four timing trials and five strategy
+trials. The unchanged continuation is included in every comparison. Each
+candidate must pass the same coverage, ordered route and cumulative progress
+checks. Strategy and ChangedControls in SectionScore identify the experiment
+and its changed hold indices. A winning experiment remains subject to host
+verification. This is a practice search over saved inputs, not live feedback.
+
+### Feedback during section exploration
+
+SectionSearch.Explore keeps the fixed-input comparisons and adds up to two
+private retries. It screens the fixed recordings for the first point where
+feedback would change an upcoming hold. When possible, one retry is assigned
+to timing edits and one to control changes. Each retry starts from the same
+snapshot. SectionSearch.Optimize remains available for fixed-only simulators.
+
+Immediately before latching each hold, the simulator calls SectionPilot.BeforeHold
+with the actual candidate array, the slot index and the images and indicators
+already sampled on that branch. The pilot compares the most recent three
+observations with nearby windows of the baseline. It abstains for ambiguous
+direction, low similarity or missing or inconsistent gauge evidence.
+
+The pilot can borrow a neighboring demonstrated control for a displaced slot
+or shift time between two future holds. It cannot change elapsed inputs,
+the initiating edit, the protected continuation or the total duration.
+There are at most six adjustments per retry, separated by at least three new
+samples. The fixed candidate remains eligible. The same section scoring and
+handoff checks apply to retries. ParentTrial links a retry to its zero-based
+fixed trial index and Adjustments records the evidence count and response.
+Forward performance replays the selected controls without these private trials.
+
+### Learning from practice adjustments
+
+Each practice section starts with a fixed set of lessons. Before an unknown
+intervention, the host snapshots the private branch and compares two short
+replays from that state. One preserves the planned pair of holds. The other
+applies the proposed adjustment. Both finish with the same following hold.
+The comparison uses paired gauge differences halfway through the pair, at
+its end and after the common continuation. Each replay has its own visual
+reader. Missing readings or substantially divergent final scenes invalidate
+the comparison. Up to twelve pairs can be tested in one search.
+
+AdjustmentMemory stores the time-weighted normalized difference, the final
+difference and scene separation. A drop in the mean or a substantial late
+loss can veto the same adjustment. A sustained gain can move a retry up
+the practice queue. One example suffices for identical observations. Transfer
+requires two agreeing examples with similar motion, scene, gauge level,
+trend, timing offset and control context within the same section. Conflicts
+leave the ordinary search in control.
+
+At most 256 distinct observations are kept in the versioned trajectory file.
+Lessons are merged only after the search finishes, including evidence from
+branches that did not win. The full route still has to pass its own tests.
+Local gauge improvements do not verify an objective. Forward play never
+branches to collect this evidence.
+
+### Learning through the end of a section
+
+The CopperScreen practice adapter enables AdjustmentSession.SectionWide
+when supported by the installed package. The short probe described above
+remains available to callers without full continuations. The two types of
+evidence have separate control keys. A section-wide key includes a digest
+of the planned remaining controls and durations, so an effect learned for
+one continuation cannot veto a different continuation.
+
+For a branch with N adjustments the search evaluates the original strategy,
+the fully adjusted strategy and N−1 intermediate strategies. Each intermediate
+strategy replays the first K adjustments, then all the remaining original
+inputs through the same deadline. It is eligible to win the search. With
+up to six adjustments on each of two adaptive branches, this adds at most
+ten full-section replays. Only the supported part of the winner can be stored
+for forward use. No forward search or extra model calls are required.
+
+ComparedWith points to the trial with one fewer adjustment. AdjustmentIndex
+identifies the hold where these trials diverge. The learner integrates the
+paired gauge difference from that point to the end and separately over the
+last third of the remaining interval. It requires a final reading, at least
+80 percent paired coverage and 75 percent late coverage. Route loss can
+veto an adjustment. A lasting gain requires a nonnegative late effect and a
+comparable finishing scene. If both alternatives lost the route, neither
+provides a lesson. For these records RemainingFields is positive and Exit
+stores the mean late difference. The full route score and image checks
+still decide which strategy to retain. The horizon ends with the available
+recording, which may be short of the objective.

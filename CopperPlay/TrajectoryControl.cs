@@ -9,6 +9,8 @@ public sealed record ControlPrediction(InputSegment Input,double[] ExpectedChang
 public sealed class TrajectoryControl
 {
     public const int Horizon=600;
+    public EncounterMemory Encounters {get;init;}=new();
+    public AdjustmentMemory Adjustments {get;init;}=new();
     public PaceMemory Pace {get;init;}=new();
     public PartialProgress Progress {get;init;}=new();
     public ResponseMemory Responses {get;init;}=new();

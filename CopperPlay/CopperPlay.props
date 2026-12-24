@@ -2,5 +2,11 @@
   <PropertyGroup>
     <CopperPlaySupportsPaceLearning>true</CopperPlaySupportsPaceLearning>
     <CopperPlaySupportsSustainedPace>true</CopperPlaySupportsSustainedPace>
+    <CopperPlaySupportsPaceFeedback>true</CopperPlaySupportsPaceFeedback>
+    <CopperPlaySupportsEncounters>true</CopperPlaySupportsEncounters>
+    <CopperPlaySupportsSectionSearch>true</CopperPlaySupportsSectionSearch>
+    <CopperPlaySupportsSectionPilot>true</CopperPlaySupportsSectionPilot>
+    <CopperPlaySupportsAdjustmentMemory>true</CopperPlaySupportsAdjustmentMemory>
+    <CopperPlaySupportsSectionCredit>true</CopperPlaySupportsSectionCredit>
   </PropertyGroup>
 </Project>

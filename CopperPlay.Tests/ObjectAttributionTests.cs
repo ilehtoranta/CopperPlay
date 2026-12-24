@@ -1,0 +1,296 @@
+using System.Text.Json;
+
+namespace CopperPlay.Tests;
+
+public sealed class ObjectAttributionTests
+{
+    static ObjectTrack Track(int id,int x,int y=20)=>new(id,id,x,y,8,6,40,0,0,4);
+    static readonly PlaceEffect Place=new("section","source",
+        Enumerable.Range(0,6).Select(_=>new byte[216]).ToArray(),.5,0,
+        new(["a"],12,0,0),new(["b"],12,0,0),.2,.2,.16);
+
+    // All four paths include camera translation and multiple bystanders.
+    static AttributionTrial Trial(bool beneficial=true,bool competing=false)
+    {
+        ObjectTrack[] Objects(int offset,bool hit)=>[Track(1,offset+(hit?32:20)),Track(2,offset+38),
+            Track(3,offset+(competing?39:60)),Track(4,offset+80),Track(5,offset+50,40)];
+        return ObjectAttribution.Experiment(Place,Objects(0,false),(plan,times)=>
+        {
+            Assert.Equal(times[^1],plan.Sum(a=>a.Fields));
+            Assert.Empty(plan[^1].Held);
+            if(plan.Length==3) Assert.Equal(6,plan[0].Fields);
+            bool approach=plan.Length==2 ? plan[0].Held[0]=="a" : plan[0].Held[0]=="b";
+            return times.Select(t=>new EncounterSample(Objects(t*(approach?2:1),approach && t>=6),
+                [.1],approach && t>=10 ? beneficial ? .7 : .3 : .5)).ToArray();
+        });
+    }
+
+    [Fact]
+    public void FollowsComponentsFromPixelsWithAnIdenticallyColouredDistractor()
+    {
+        static int[] Frame(int x)
+        {
+            var pixels=new int[96*64];
+            foreach(var (left,colour) in new[]{(x,1),(40,2),(62,2),(80,3)})
+                for(int y=20;y<26;y++) Array.Fill(pixels,colour,y*96+left,8);
+            return pixels;
+        }
+        var start=VisualMemory.Empty.Observe(Frame(20),96).Observe(Frame(20),96);
+        var trial=ObjectAttribution.Experiment(Place,start.Objects,(plan,times)=>
+        {
+            var view=start;
+            bool approach=plan[0].Held[0]=="a";
+            return times.Select(t=>
+            {
+                view=view.Observe(Frame(20+(approach ? Math.Min(t*2,12) : 0)),96);
+                return new EncounterSample(view.Objects,[.1],approach && t>=10 ? .7 : .5);
+            }).ToArray();
+        });
+        var result=ObjectAttribution.Assess(trial,Place);
+        Assert.True(result.Cause!=null,result.Reason);
+        Assert.Equal(43,result.Cause.Target.X);
+        Assert.Equal(2,result.Cause.Target.Color);
+        Assert.Equal(1,result.Cause.Responder.Color);
+        Assert.Equal(6,result.Cause.ReorderedContactField);
+        Assert.Equal(10,result.Cause.ReorderedOnsetField);
+    }
+
+    [Fact]
+    public void RejectsDisagreementBetweenExperiments()
+    {
+        var t=Trial();
+        t.Paths[3]=Trial(false).Paths[3];
+        Assert.Equal("inconsistent attribution",ObjectAttribution.Assess(t,Place).Reason);
+        t=Trial();
+        t.Paths[0][0]=t.Paths[0][0] with {Objects=[..t.Origin,t.Origin[0]]};
+        Assert.Equal("duplicate identity",ObjectAttribution.Assess(t,Place).Reason);
+    }
+
+    [Fact]
+    public void ChecksFastPassesOnBothRoutesBetweenObservations()
+    {
+        var t=Trial();
+        void Cross(int path,int index)
+        {
+            var step=t.Paths[path][index];
+            var objects=step.Objects;
+            objects[0]=objects[0] with {X=objects[1].X+12};
+        }
+        foreach(int path in new[]{0,3})
+            for(int i=0;i<t.Times.Length;i++)
+                if(t.Times[i]>=6) Cross(path,i);
+        Assert.Equal(2,ObjectAttribution.Identify(t,Place)!.Target.Id);
+        Cross(1,Array.IndexOf(t.Times,8));
+        Assert.Null(ObjectAttribution.Identify(t,Place));
+    }
+
+    [Fact]
+    public void UsesSharedVisualLatencyButNeverMatchesNewIdsAfterDivergence()
+    {
+        var trial=Trial();
+        trial=trial with {Origin=trial.Origin.Where(o=>o.Id!=2).ToArray()};
+        for(int p=0;p<4;p++)
+        for(int i=0;i<2;i++)
+            trial.Paths[p][i]=trial.Paths[p][i] with {Objects=Trial().Origin};
+        var result=ObjectAttribution.Assess(trial,Place);
+        Assert.Equal(4,result.AnchorField);
+        Assert.Equal(2,result.Cause!.Target.Id);
+        var first=trial.Paths[3][0];
+        trial.Paths[3][0]=first with {Objects=[..first.Objects,Track(8,90)]};
+        Assert.Null(ObjectAttribution.Identify(trial,Place));
+    }
+
+    [Fact]
+    public void RescalesTheMotionPredictionWithoutMutatingTheLiveTracker()
+    {
+        var view=new VisualMemory([],[Track(1,20) with {Dx=30,Dy=-10}],2);
+        var dense=view.AtInterval(20,2);
+        Assert.Equal(3,dense.Objects[0].Dx);
+        Assert.Equal(-1,dense.Objects[0].Dy);
+        Assert.Equal(30,view.Objects[0].Dx);
+    }
+
+    [Fact]
+    public void RetestsOnlyAFlatComparisonAndChecksTheFullExposure()
+    {
+        var data=Trial();
+        int calls=0;
+        var trial=ObjectAttribution.Experiment(Place,data.Origin,(plan,times)=>
+        {
+            int path=calls++;
+            Assert.Equal(times[^1],plan.Sum(a=>a.Fields));
+            if(path<2) return data.Paths[path];
+            if(path<4) return data.Paths[2];
+            Assert.Equal(12,plan[0].Fields);
+            Assert.Equal(12,plan[1].Fields);
+            Assert.NotEqual(plan[0].Held,plan[1].Held);
+            return data.Paths[path-4].Select((s,i)=>times[i]<=12 ? data.Paths[1][i] : s).ToArray();
+        });
+        Assert.Equal(6,calls);
+        Assert.NotNull(trial.ShortComparison);
+        Assert.Equal(14,ObjectAttribution.Identify(trial,Place)!.ReorderedOnsetField);
+        trial.Paths[2]=data.Paths[0];
+        Assert.Null(ObjectAttribution.Identify(trial,Place));
+        trial.ShortComparison![0]=data.Paths[0];
+        Assert.Equal("invalid short comparison",ObjectAttribution.Assess(trial,Place).Reason);
+    }
+
+    [Fact]
+    public void BindsLateArrivalsByTwoUniqueObservationsAcrossDifferentLocalIds()
+    {
+        var t=Trial();
+        t=t with {Origin=t.Origin.Where(o=>o.Id!=2).ToArray()};
+        for(int p=0;p<4;p++)
+        for(int k=0;k<t.Times.Length;k++)
+        {
+            var objects=t.Paths[p][k].Objects;
+            objects[1]=objects[1] with {Id=10+p,Samples=k+1,X=k<2 ? 38 : objects[1].X};
+        }
+        var result=ObjectAttribution.Assess(t,Place);
+        Assert.Equal(1,result.LateTracks);
+        Assert.Equal(10,result.Cause!.Target.Id);
+        Assert.Equal(13,t.Paths[3][1].Objects[1].Id);
+        var frame=t.Paths[3][0];
+        t.Paths[3][0]=frame with {Objects=[..frame.Objects,frame.Objects[1] with {Id=88}]};
+        Assert.Null(ObjectAttribution.Identify(t,Place));
+        t.Paths[3][0]=frame;
+        frame.Objects[1]=frame.Objects[1] with {X=39};
+        Assert.Null(ObjectAttribution.Identify(t,Place));
+    }
+
+    [Fact]
+    public void ReacquisitionNeedsFreshSeparationBeforeContact()
+    {
+        var t=Trial();
+        foreach(var path in t.Paths)
+        {
+            path[0]=path[0] with {Objects=path[0].Objects.Where(o=>o.Id!=2).ToArray()};
+            for(int k=1;k<path.Length;k++)
+                path[k]=path[k] with {Objects=path[k].Objects.Select(o=>o with {Samples=4+k}).ToArray()};
+        }
+        var result=ObjectAttribution.Assess(t,Place);
+        Assert.Equal(2,result.Cause!.Target.Id);
+        Assert.True(result.PrimaryEvidence!.ReacquiredPairs>0);
+        t.Paths[0][1]=t.Paths[0][1] with {Objects=[]};
+        Assert.Null(ObjectAttribution.Identify(t,Place));
+    }
+
+    [Fact]
+    public void RetriesAShortWeakPulseButPreservesConflictingEvidence()
+    {
+        var data=Trial();
+        AttributionTrial Run(double end)
+        {
+            int calls=0;
+            return ObjectAttribution.Experiment(Place,data.Origin,(_,times)=>
+            {
+                int p=calls++;
+                if(p<2) return data.Paths[p];
+                if(p==2) return data.Paths[2].Select((s,i)=>s with
+                    {Pace=i==2 ? .46 : i==times.Length-1 ? end : .5}).ToArray();
+                if(p==3) return data.Paths[2];
+                return data.Paths[p-4].Select((s,i)=>times[i]<=12 ? data.Paths[1][i] : s).ToArray();
+            });
+        }
+        var weak=Run(.5);
+        Assert.NotNull(weak.ShortComparison);
+        Assert.Equal("conflicting short exposure",ObjectAttribution.Assess(weak,Place).Reason);
+        Assert.Null(Run(.54).ShortComparison);
+    }
+
+    static AttributionTrial NestedTrial(int secondChange=4)
+    {
+        var t=Trial();
+        ObjectTrack[] Parts(ObjectTrack[] tracks,bool active)
+        {
+            var body=tracks[1] with {Area=active ? 19 : 20};
+            var inset=body with {Id=8,Color=8,Width=6,Height=4,Area=active ? 16 : 15};
+            return [tracks[0],body,..tracks.Skip(2),inset];
+        }
+        for(int p=0;p<4;p++)
+        for(int i=0;i<t.Times.Length;i++)
+        {
+            var s=t.Paths[p][i];
+            bool active=p==0 && t.Times[i]>=2 || p==3 && t.Times[i]>=secondChange;
+            t.Paths[p][i]=s with {Objects=Parts(s.Objects,active)};
+        }
+        return t with {Origin=Parts(t.Origin,false)};
+    }
+
+    [Fact]
+    public void RetainsAllPartsOfAReplicatedContactAsOneMemory()
+    {
+        var result=ObjectAttribution.Assess(NestedTrial(),Place);
+        var cause=Assert.IsType<ObjectCause>(result.Cause);
+        Assert.Equal(2,result.Original.Length);
+        Assert.Equal(2,result.Reordered.Length);
+        Assert.Equal(2,cause.Target.Id);
+        Assert.True(cause.Components!.OnTarget);
+        Assert.Equal(8,Assert.Single(cause.Components.Additional).Id);
+        var saved=JsonSerializer.Deserialize<PlaceEffect>(JsonSerializer.Serialize(Place with {Cause=cause}))!;
+        Assert.True(EncounterMemory.Valid(saved));
+        Assert.Equal(cause.Components.Additional,saved.Cause!.Components!.Additional);
+        Assert.False(ObjectAttribution.Valid(cause with {Components=new(true,[cause.Target])},48));
+    }
+
+    [Fact]
+    public void NestingAloneAndDuplicateTimingAreInsufficient()
+    {
+        Assert.Null(ObjectAttribution.Identify(NestedTrial(2),Place));
+        Assert.Null(ObjectAttribution.Identify(NestedTrial(6),Place));
+        var t=NestedTrial();
+        var parts=t.Paths[3][1].Objects;
+        parts[^1]=parts[^1] with {Area=15};
+        Assert.Null(ObjectAttribution.Identify(t,Place));
+        t=NestedTrial();
+        parts=t.Paths[3][1].Objects;
+        parts[^1]=parts[^1] with {X=parts[^1].X+4};
+        Assert.Null(ObjectAttribution.Identify(t,Place));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SeparatesTheTargetFromBystandersUnderCameraMotion(bool helps)
+    {
+        var place=helps ? Place : Place with {MeanGain=-.16,Immediate=-.2,Recovery=-.2};
+        var cause=ObjectAttribution.Identify(Trial(helps),place)!;
+        Assert.Equal(2,cause.Target.Id);
+        Assert.Equal(1,cause.Responder.Id);
+        Assert.Equal(6,cause.ContactField);
+        Assert.Equal(10,cause.OnsetField);
+        Assert.Equal(helps,cause.ContactGain>0);
+        Assert.Equal(helps,cause.ReorderedGain>0);
+        var memory=new EncounterMemory();
+        Assert.True(memory.LearnPlace(place));
+        Assert.False(memory.LearnPlace(place with {Cause=cause,Entry=.8}));
+        Assert.True(memory.LearnPlace(place with {Cause=cause}));
+        Assert.False(memory.LearnPlace(place));
+        var saved=JsonSerializer.Deserialize<EncounterMemory>(JsonSerializer.Serialize(memory))!;
+        Assert.Equal(cause,Assert.Single(saved.Places).Cause);
+    }
+
+    [Fact]
+    public void RefusesAmbiguityMissingEvidenceAndReversedCausality()
+    {
+        Assert.Null(ObjectAttribution.Identify(Trial(competing:true),Place));
+        var t=Trial();
+        t.Paths[2]=t.Paths[3];
+        var failed=ObjectAttribution.Assess(t,Place);
+        Assert.Equal(2,Assert.Single(failed.Original).TargetId);
+        Assert.Empty(failed.Reordered);
+        Assert.Null(ObjectAttribution.Identify(t,Place));
+        t=Trial();
+        t.Paths[0][0]=t.Paths[0][0] with {Pace=.7};
+        Assert.Null(ObjectAttribution.Identify(t,Place));
+        t=Trial();
+        t.Paths[0][0]=t.Paths[0][0] with {Objects=[]};
+        Assert.Null(ObjectAttribution.Identify(t,Place));
+        t=Trial();
+        t.Paths[3][^1]=t.Paths[3][^1] with {Pace=null};
+        Assert.Null(ObjectAttribution.Identify(t,Place));
+        t=Trial();
+        t.Paths[2][^1]=t.Paths[2][^1] with {Scene=[.8]};
+        Assert.Null(ObjectAttribution.Identify(t,Place));
+    }
+}

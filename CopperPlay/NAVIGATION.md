@@ -1109,3 +1109,55 @@ route. It remains subject to history, input, field budget and frame checks.
 The generic detector does not know the checkpoint number or declare the
 user's entire objective complete. Icon-only checkpoints, unsupported
 languages and very brief announcements may go undetected.
+
+## Learning short control sequences
+
+SequenceExperiment.Candidates mines adjacent two-to-four-phase windows from
+recent observations, at most 120 active fields plus a bounded neutral
+settling tail. A sequence is not an entire playthrough. SequenceExperiment.Run
+requires the host to evaluate the candidate, neutral input, reverse order,
+and each distinct held-control combination alone, from the same private
+anchor and over exactly the same elapsed fields. The host supplies a
+game-scoped objective metric, signed progress and safety from actual
+observations, phase features and a deterministic final digest. Identical
+final digests with contradictory grades invalidate the evidence. Neither
+camera movement nor score alone establishes a safe landing or goal.
+
+SequenceMemory retains bounded matched evidence per game and metric. Only a
+positive margin over every safe control in two training and two distinct
+validation starts promotes a sequence. An unsafe or inferior result blocks
+promotion; repeated identical anchors are not independent samples. Recall
+also requires similar observed context. SequenceExecution checks the
+current attempt identity, safety and expected phase observation before
+each next action, aborting rather than continuing on reset or drift.
+
+The host owns the branching, outcome evaluation and attempt identity:
+CopperPlay does not claim that a universal image-only safety/progress
+classifier or live sequence controller has already been validated.
+
+### Automatic visual review (experimental)
+
+SequenceAutomation.NextCandidate selects a bounded unexplored window from
+recent guest inputs. SequenceAutomation.LearnAsync captures each matched arm
+twice and checks the full anchor identity after capture and after asynchronous
+review. It sends a common opening and anonymous before-release/settled
+picture pairs to a host-provided observer. Two separately requested reviews
+reverse the presentation order and reassign IDs; this checks consistency,
+not independent model correctness. The fixed signed ordinal is from -2
+(clear major setback) to +2 (explicit local milestone), with unknown
+progress or safety as an abstention. Pictures, not model guesses about actions
+or pixel-change quantities, are the evidence. The goal and safety criterion
+are hashed together into the memory metric so a changed criterion cannot reuse
+an old effect. Identical candidate/control picture pairs are a visual tie and
+veto the sequence without any model calls. Contradictory duplicate pictures,
+unknown, malformed or conflicting reviews never establish progress. The same
+inconclusive anchor is not automatically sent again; a distinct anchor can be
+tested. Visual-tie and inconclusive records are bounded and persist with the
+game-scoped sequence memory.
+
+The host must still supply trustworthy private simulator copies, the goal,
+the current attempt identity and a visual observer. The automatic review is
+an experiment during paused learning, not a proof of safety between sampled
+frames or a real-time policy. Recall and execution remain gated by previously
+promoted evidence and per-phase observation checks. No external model
+credentials or picture data are stored in the learned memory.

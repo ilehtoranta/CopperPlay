@@ -6,6 +6,39 @@ relative position, size, gauge level and change, and a sampled colour grid
 around the projected meeting point. A pair of components may belong to one
 sprite. Overlapping image bounds are only a hypothesis about interaction.
 
+VisualMemory.Groups keeps a separate identity for components that move or
+animate together. Two supporting transitions are required. Each member must
+agree with every other member, and drift is bounded relative to the original
+layout. Groups can retain missing members for two observations. Links and
+groups survive serialization. Group IDs refer to the founding track within
+one visual history. A part with ID zero is an unassigned raw detection.
+
+A previous single component can also split into two nearby same-colour
+pieces. SplitFrom carries the parent's reference geometry at the estimated
+centre of the pieces. One compatible decomposition is provisional. Two
+consistent observations allow control previews to use the combined motion.
+For intact groups, previews report a shared displacement once when both
+branches retain the same members and agree on the displacement difference.
+Dense attribution binds complete groups at the last identical observation
+on all four paths, or at the saved origin if they diverge immediately.
+Every member must already qualify as a foreground identity. Later groups
+and split hypotheses with unassigned pieces cannot establish shared identity.
+Earlier captures without groups retain component-only evaluation unless
+retracked from detections.
+
+A bound group contributes one camera vote and one candidate identity.
+Each interval sweeps every measured part against each part of the other
+object. A contact needs one such pair. The bypass needs clearance for every
+pair through onset. A missing member blocks a positive decision for that
+interval. A visible member can still veto recovery by coming too close.
+The repeated contrast may touch another part of the same group. ObjectCause.Group
+retains both member lists and the closest pair at each contact. The older
+nested-animation check remains available for ungrouped candidates.
+
+GroupedPairs and GroupedLostTrack count comparisons involving one or two
+groups. Grouping changes the eligible population, so compare loss rates with
+their denominators and inspect group coverage separately.
+
 In practice the emulator adapter compares a proposed hold with a previously
 observed control for the same duration, then releases both for the same
 recovery interval. The adapter reuses those two paths across candidate pairs.
@@ -59,6 +92,23 @@ memory. Missing positions account for camera displacement and do not
 count as observations. The first and previous colours are optional so
 older checkpoints remain readable.
 
+During dense comparisons, additional measurements can continue an
+established identity. A visible reserve observation can supply the same
+ID. The second pass looks below the normal 64-component cutoff, through
+rank 192. It requires compatible colour, shape, size and motion, a unique
+match in both directions and another observed continuation. A missing
+prediction cannot start or confirm a match. The foreground identities,
+anchor, initial eligibility and gauge samples stay fixed. A later
+confirmation can arrive after the gauge first changes, but only the
+measured components through onset are tested for contact.
+
+LostTrack is a count of pairs. One missing region can interrupt many
+comparisons. GapExpired counts a seventh missing sample, MissingAtOnset
+counts a shorter unresolved gap at the first gauge split, and
+PossibleContactDuringGap and UnsafeReturn count unsafe comparisons.
+These four disjoint reasons sum to LostTrack. ReacquiredPairs can overlap
+the final outcomes.
+
 A comparison can resume after a gap only with fresh measurements on
 both paths and renewed separation on the same axis. The first returning
 observation cannot establish a contact. Losing a track on the bypass
@@ -77,6 +127,28 @@ full-duration sequences are compared within the same horizon. A measurable
 opposing pulse in the retained short observations vetoes attribution.
 A repeat contact must occur after the input order changes.
 Missing gauges or divergent endpoints cannot trigger this retry.
+
+### Timing evidence
+
+A place lesson can retain a timing result when no object can be isolated.
+The signed differences compare the first hold with the second and the
+first-then-second sequence with its reverse. Both orders use identical
+amounts of each input. A longer test uses the same observation horizon
+but a shorter release period, so the comparison measures the tested
+sequences and cannot identify an optimal hold length.
+
+For a supported order effect the sustained single-hold and sequence
+differences must agree in sign. The first two material readings must occur
+after both sequences switch. The time-weighted difference from the first
+observation at or after the later switch and the final difference must
+both retain at least 0.015 of the gauge extent. Weak, reversed, conflicting
+and faded results stay visible in the evidence. A supported comparison
+can break a tie when proposing a new practice experiment in a matching
+location. Conflicting supported alternatives still yield no suggestion.
+Timing alone cannot identify an object or authorize a forward action.
+Compatible older place records can acquire timing evidence on retest.
+
+### Visual contact checks
 
 Dense observations rescale motion predictions to the new field interval.
 Anchor tracks at the end of the exact common track and gauge history.

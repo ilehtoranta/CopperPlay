@@ -3,6 +3,7 @@
     <CopperPlaySupportsPaceLearning>true</CopperPlaySupportsPaceLearning>
     <CopperPlaySupportsSustainedPace>true</CopperPlaySupportsSustainedPace>
     <CopperPlaySupportsPaceFeedback>true</CopperPlaySupportsPaceFeedback>
+    <CopperPlaySupportsAdaptiveEncounters>true</CopperPlaySupportsAdaptiveEncounters>
     <CopperPlaySupportsEncounters>true</CopperPlaySupportsEncounters>
     <CopperPlaySupportsSectionSearch>true</CopperPlaySupportsSectionSearch>
     <CopperPlaySupportsSectionPilot>true</CopperPlaySupportsSectionPilot>

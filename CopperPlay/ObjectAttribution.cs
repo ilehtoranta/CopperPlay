@@ -3,9 +3,12 @@ namespace CopperPlay;
 // Identities are local to the last shared observation. After divergence
 // never equate IDs allocated independently by different rollouts.
 public sealed record ContactComponents(bool OnTarget,ObjectTrack[] Additional);
+public sealed record GroupContact(ObjectTrack[] TargetParts,ObjectTrack[] ResponderParts,
+    int TargetHit,int ResponderHit,int ReorderedTargetHit,int ReorderedResponderHit);
 public sealed record ObjectCause(ObjectTrack Target,ObjectTrack Responder,int ContactField,int OnsetField,
     double ContactGain,double ReorderedGain,int ReorderedContactField,int ReorderedOnsetField)
 {
+    public GroupContact? Group {get;init;}
     public ContactComponents? Components {get;init;}
 }
 public sealed record ContactCandidate(int TargetId,int ResponderId,int ContactField,int OnsetField,double Gain);
@@ -13,9 +16,15 @@ public sealed class ContrastDiagnostics
 {
     public string Outcome {get;internal set;}="";
     public int OnsetField {get;internal set;}
+    public int GroupedLostTrack {get;internal set;}
+    public int GroupedPairs {get;internal set;}
     public int EligiblePairs {get;internal set;}
     public int ReacquiredPairs {get;internal set;}
     public int LostTrack {get;internal set;}
+    public int GapExpired {get;internal set;}
+    public int MissingAtOnset {get;internal set;}
+    public int PossibleContactDuringGap {get;internal set;}
+    public int UnsafeReturn {get;internal set;}
     public int SharedContact {get;internal set;}
     public int UnclearResponse {get;internal set;}
     public int UnclearBypass {get;internal set;}
@@ -23,6 +32,7 @@ public sealed class ContrastDiagnostics
 }
 public sealed record AttributionResult(ObjectCause? Cause,string Reason)
 {
+    public ExposureEvidence? Exposure {get;init;}
     public int LateTracks {get;init;}
     public int AnchorField {get;init;}
     public ContrastDiagnostics? PrimaryEvidence {get;init;}
@@ -32,6 +42,7 @@ public sealed record AttributionResult(ObjectCause? Cause,string Reason)
 }
 public sealed record AttributionTrial(ObjectTrack[] Origin,int[] Times,EncounterSample[][] Paths)
 {
+    public ObjectGroup[] OriginGroups {get;init;}=[];
     // Preserve the inconclusive short comparison when a longer one was run.
     public EncounterSample[][]? ShortComparison {get;init;}
 }
@@ -43,6 +54,17 @@ public static partial class ObjectAttribution
         static bool Visible(ObjectTrack o)=>o is {Id:>0,Width:>0,Height:>0,Area:>0,Missing:0,Samples:>=2};
         bool Parts()
         {
+            if(c.Group is {} g)
+            {
+                static bool Side(ObjectTrack root,ObjectTrack[] parts,int hit,int repeat)=>
+                    parts is {Length:>=1 and <=6} && parts.All(Visible) && parts.Contains(root) &&
+                    parts.Any(p=>p.Id==hit) && parts.Any(p=>p.Id==repeat);
+                return c.Components==null && Side(c.Target,g.TargetParts,g.TargetHit,g.ReorderedTargetHit) &&
+                    Side(c.Responder,g.ResponderParts,g.ResponderHit,g.ReorderedResponderHit) &&
+                    g.TargetParts.Length+g.ResponderParts.Length>2 &&
+                    g.TargetParts.Concat(g.ResponderParts).DistinctBy(p=>p.Id).Count()==
+                        g.TargetParts.Length+g.ResponderParts.Length;
+            }
             if(c.Components==null) return true;
             var body=c.Components.OnTarget ? c.Target : c.Responder;
             var parts=c.Components.Additional;
@@ -122,24 +144,61 @@ public static partial class ObjectAttribution
         EncounterProbe.SweptGap(2d*(p.X-q.X)/(p.Width+q.Width),2d*(p.Y-q.Y)/(p.Height+q.Height),
             2d*(a.X-b.X)/(a.Width+b.Width),2d*(a.Y-b.Y)/(a.Height+b.Height));
 
-    // Measure the movement caused by switching inputs after removing
-    // common camera translation. Insufficient landmarks imply uncertainty.
-    static Dictionary<int,double> Response(EncounterSample left,EncounterSample right,ObjectTrack[] origin)
+    static double Gap(ObjectTrack[] a,ObjectTrack[] b)
     {
-        var pairs=(from o in origin
-                   join a in left.Objects on o.Id equals a.Id
-                   where a.Continues(o)
-                   join b in right.Objects.Where(t=>t.Missing==0) on a.Id equals b.Id
-                   where b.Continues(o)
-                   select (a.Id,X:a.X-b.X,Y:a.Y-b.Y)).ToArray();
-        if(pairs.Length<3) return [];
-        int dx=pairs.Select(p=>p.X).Order().ElementAt(pairs.Length/2);
-        int dy=pairs.Select(p=>p.Y).Order().ElementAt(pairs.Length/2);
-        if(pairs.Count(p=>Math.Abs(p.X-dx)<=1 && Math.Abs(p.Y-dy)<=1)*2<=pairs.Length) return [];
+        double min=double.PositiveInfinity;
+        foreach(var x in a)
+        foreach(var y in b) min=Math.Min(min,Gap(x,y));
+        return min;
+    }
+
+    // Sweep each member against its own previous measurement. Sweeping
+    // different nearest members at either end would invent a crossing.
+    static double Interval(ObjectTrack[] p,ObjectTrack[] q,ObjectTrack[] a,ObjectTrack[] b,
+        out (int A,int B) witness)
+    {
+        double min=double.PositiveInfinity;
+        witness=default;
+        for(int i=0;i<a.Length;i++)
+        for(int j=0;j<b.Length;j++)
+        {
+            double gap=Interval(p[i],q[j],a[i],b[j]);
+            if(gap>=min) continue;
+            min=gap;
+            witness=(a[i].Id,b[j].Id);
+        }
+        return min;
+    }
+
+    static bool Recovered(ObjectTrack[] p,ObjectTrack[] q,ObjectTrack[] a,ObjectTrack[] b)
+    {
+        for(int i=0;i<a.Length;i++)
+        for(int j=0;j<b.Length;j++)
+            if(a[i].Samples<=p[i].Samples || b[j].Samples<=q[j].Samples ||
+               !StillApart(p[i],q[j],a[i],b[j])) return false;
+        return true;
+    }
+
+    // One vote per object for common camera translation.
+    static Dictionary<int,double> Response(ObjectTrack[]?[] left,ObjectTrack[]?[] right,ContactBody[] bodies)
+    {
+        var pairs=new List<(int Id,double X,double Y)>();
+        for(int i=0;i<bodies.Length;i++)
+        {
+            if(left[i] is not {} a || right[i] is not {} b) continue;
+            double x=0,y=0;
+            for(int j=0;j<a.Length;j++) {x+=a[j].X-b[j].X;y+=a[j].Y-b[j].Y;}
+            pairs.Add((bodies[i].Root.Id,x/a.Length,y/a.Length));
+        }
+        if(pairs.Count<3) return [];
+        double dx=pairs.Select(p=>p.X).Order().ElementAt(pairs.Count/2);
+        double dy=pairs.Select(p=>p.Y).Order().ElementAt(pairs.Count/2);
+        if(pairs.Count(p=>Math.Abs(p.X-dx)<=1 && Math.Abs(p.Y-dy)<=1)*2<=pairs.Count) return [];
         return pairs.ToDictionary(p=>p.Id,p=>Math.Sqrt(Math.Pow(p.X-dx,2)+Math.Pow(p.Y-dy,2)));
     }
 
-    sealed record Contact(ObjectTrack Target,ObjectTrack Responder,int Time,int Onset,double Gain);
+    sealed record Contact(ObjectTrack Target,ObjectTrack Responder,int Time,int Onset,double Gain,
+        int TargetPart,int ResponderPart);
 
     // A fork can have several fields of visual latency. During the exact
     // common prefix we can establish new tracks without guessing a match
@@ -158,7 +217,7 @@ public static partial class ObjectAttribution
         return length;
     }
 
-    static List<Contact> Contrast(AttributionTrial trial,int index,PlaceEffect effect,AttributionTracks tracks,
+    static List<Contact> Contrast(AttributionTrial trial,int index,PlaceEffect effect,AttributionTracks tracks,ContactBody[] bodies,
         ContrastDiagnostics stats,out string reason)
     {
         reason="divergent scenes";
@@ -177,75 +236,86 @@ public static partial class ObjectAttribution
             delta[onset+1]*Math.Sign(gain)<.025) return [];
         List<Contact> found=[];
         stats.OnsetField=times[onset];
-        var origin=tracks.Bindings.Select(b=>b.Track).ToArray();
-        var response=Enumerable.Range(0,onset+1).Select(i=>Response(x[i],y[i],origin)).ToArray();
-        ObjectTrack? At(EncounterSample frame,ObjectTrack o)=>frame.Objects.FirstOrDefault(t=>
-            t.Continues(o));
+        int Losses()=>stats.GapExpired+stats.MissingAtOnset+stats.PossibleContactDuringGap+stats.UnsafeReturn;
+        var origin=bodies.Select(b=>b.Root).ToArray();
+        var leftPath=x.Take(onset+1).Select(frame=>bodies.Select(b=>b.Read(frame)).ToArray()).ToArray();
+        var rightPath=y.Take(onset+1).Select(frame=>bodies.Select(b=>b.Read(frame)).ToArray()).ToArray();
+        var response=Enumerable.Range(0,onset+1).Select(i=>Response(leftPath[i],rightPath[i],bodies)).ToArray();
         for(int i=0;i<origin.Length;i++)
         for(int j=0;j<i;j++)
         {
             var a=origin[i];var b=origin[j];
-            int start=Math.Max(tracks.Bindings[i].Start,tracks.Bindings[j].Start);
+            int start=Math.Max(bodies[i].Start,bodies[j].Start);
             if(start>onset) continue;
-            var px=start==0 ? a : At(x[start-1],a);
-            var qx=start==0 ? b : At(x[start-1],b);
-            var py=start==0 ? a : At(y[start-1],a);
-            var qy=start==0 ? b : At(y[start-1],b);
+            var px=start==0 ? bodies[i].Members : bodies[i].Read(x[start-1],true);
+            var qx=start==0 ? bodies[j].Members : bodies[j].Read(x[start-1],true);
+            var py=start==0 ? bodies[i].Members : bodies[i].Read(y[start-1],true);
+            var qy=start==0 ? bodies[j].Members : bodies[j].Read(y[start-1],true);
             if(px==null || qx==null || py==null || qy==null ||
                Gap(px,qx)<1.25 || Gap(py,qy)<1.25) continue;
             stats.EligiblePairs++;
+            bool grouped=px.Length>1 || qx.Length>1;
+            if(grouped) stats.GroupedPairs++;
+            int before=Losses();
             int gap=0;
             bool recovered=false;
             for(int k=start;k<=onset;k++)
             {
-                var ax=At(x[k],a);var bx=At(x[k],b);var ay=At(y[k],a);var by=At(y[k],b);
+                var ax=leftPath[k][i];var bx=leftPath[k][j];var ay=rightPath[k][i];var by=rightPath[k][j];
                 if(ax==null || bx==null || ay==null || by==null)
                 {
                     // Neither a missing measurement nor a predicted position
                     // can prove contact or avoidance. Reject a visible near
                     // encounter on the other route while the pair is lost.
-                    if(++gap>6 || k==onset ||
-                       ax!=null && bx!=null && Gap(ax,bx)<1.25 ||
-                       ay!=null && by!=null && Gap(ay,by)<1.25)
-                    {stats.LostTrack++;break;}
+                    if(++gap>6) {stats.GapExpired++;break;}
+                    if(k==onset) {stats.MissingAtOnset++;break;}
+                    bool Near(EncounterSample frame,ObjectTrack[]? first,ObjectTrack[]? second)
+                    {
+                        if(!grouped && (first==null || second==null)) return false;
+                        return Gap(first??bodies[i].Visible(frame),second??bodies[j].Visible(frame))<1.25;
+                    }
+                    if(Near(x[k],ax,bx) || Near(y[k],ay,by))
+                    {stats.PossibleContactDuringGap++;break;}
                     continue;
                 }
                 if(gap!=0)
                 {
                     // Re-arm only from new, separated measurements. Never
                     // score an intersection interpolated across a blind gap.
-                    if(ax.Samples<=px.Samples || bx.Samples<=qx.Samples ||
-                       ay.Samples<=py.Samples || by.Samples<=qy.Samples ||
-                       !StillApart(px,qx,ax,bx) || !StillApart(py,qy,ay,by))
-                    {stats.LostTrack++;break;}
+                    if(!Recovered(px,qx,ax,bx) || !Recovered(py,qy,ay,by))
+                    {stats.UnsafeReturn++;break;}
                     if(!recovered) stats.ReacquiredPairs++;
                     recovered=true;
                     px=ax;qx=bx;py=ay;qy=by;
                     gap=0;
                     continue;
                 }
-                double left=Interval(px,qx,ax,bx),right=Interval(py,qy,ay,by);
+                double left=Interval(px,qx,ax,bx,out var first),right=Interval(py,qy,ay,by,out var second);
+                var hit=left<right ? first : second;
                 px=ax;qx=bx;py=ay;qy=by;
                 if(Math.Min(left,right)>1) continue;
                 if(Math.Max(left,right)<1.25) {stats.SharedContact++;break;}
                 if(!response[k].TryGetValue(a.Id,out double ra) ||
                     !response[k].TryGetValue(b.Id,out double rb) || Math.Max(ra,rb)<2 ||
                     Math.Max(ra,rb)<2*Math.Min(ra,rb)) {stats.UnclearResponse++;break;}
-                var bypass=left<right ? y : x;
+                var bypass=left<right ? rightPath : leftPath;
                 var priorA=left<right ? ay : ax;
                 var priorB=left<right ? by : bx;
                 bool clear=true;
                 for(int l=k+1;l<=onset;l++)
                 {
-                    var p=At(bypass[l],a);var q=At(bypass[l],b);
-                    if(p==null || q==null || Interval(priorA,priorB,p,q)<1.25) {clear=false;break;}
+                    var p=bypass[l][i];var q=bypass[l][j];
+                    if(p==null || q==null || Interval(priorA,priorB,p,q,out _)<1.25) {clear=false;break;}
                     priorA=p;priorB=q;
                 }
                 if(!clear) stats.UnclearBypass++;
-                else found.Add(new(ra>rb ? b : a,ra>rb ? a : b,times[k],times[onset],left<right ? gain : -gain));
+                else found.Add(new(ra>rb ? b : a,ra>rb ? a : b,times[k],times[onset],left<right ? gain : -gain,
+                    ra>rb ? hit.B : hit.A,ra>rb ? hit.A : hit.B));
                 break;
             }
+            if(grouped) stats.GroupedLostTrack+=Losses()-before;
         }
+        stats.LostTrack=Losses();
         stats.NoContact=stats.EligiblePairs-stats.LostTrack-stats.SharedContact-stats.UnclearResponse-
             stats.UnclearBypass-found.Count;
         reason=found.Count==0 ? "no isolated contact" : "multiple plausible contacts";
@@ -265,26 +335,34 @@ public static partial class ObjectAttribution
              !NeedsLongerExposure(effect,trial.Times,shortPair[0],shortPair[1]))) return new(null,"invalid short comparison");
         if(trial.Paths.Any(p=>p.Any(s=>s.Pace is not (>=0 and <=1)))) return new(null,"missing measurement");
         if(trial.Origin.DistinctBy(o=>o.Id).Count()!=trial.Origin.Length ||
-            trial.Paths.Any(p=>p.Any(s=>s.Objects.DistinctBy(o=>o.Id).Count()!=s.Objects.Length)))
+            trial.Paths.Any(p=>p.Any(s=>s.Additional.Any(o=>o.Missing!=0) ||
+               s.Objects.DistinctBy(o=>o.Id).Count()!=s.Objects.Length ||
+               s.Additional.DistinctBy(o=>o.Id).Count()!=s.Additional.Length ||
+               s.Additional.Any(a=>s.Objects.Any(o=>o.Id==a.Id && o.Missing==0)))))
             return new(null,"duplicate identity");
+        var exposure=MeasureExposure(trial,effect);
         int start=SharedPrefix(trial);
         var tracks=new AttributionTracks(trial,start);
+        var bodies=ContactBody.Bind(trial,tracks,start);
         var primary=new ContrastDiagnostics();
         var repeat=new ContrastDiagnostics();
-        var original=Contrast(trial,0,effect,tracks,primary,out var reason);
-        var reordered=Contrast(trial,2,effect,tracks,repeat,out var secondReason);
+        var original=Contrast(trial,0,effect,tracks,bodies,primary,out var reason);
+        var reordered=Contrast(trial,2,effect,tracks,bodies,repeat,out var secondReason);
         primary.Outcome=original.Count==1 ? "single candidate" : reason;
         repeat.Outcome=reordered.Count==1 ? "single candidate" : secondReason;
         static ContactCandidate Candidate(Contact c)=>new(c.Target.Id,c.Responder.Id,c.Time,c.Onset,c.Gain);
         AttributionResult Result(ObjectCause? cause,string decision)=>new(cause,decision)
         {
+            Exposure=exposure,
             AnchorField=start==0 ? 0 : trial.Times[start-1],
             LateTracks=tracks.LateCount,
             PrimaryEvidence=primary,RepeatEvidence=repeat,
             Original=original.Select(Candidate).ToArray(),
             Reordered=reordered.Select(Candidate).ToArray()
         };
-        bool compound=Consolidate(original,reordered,tracks,trial.Times);
+        bool Grouped(int id)=>bodies.Any(o=>o.Root.Id==id && o.Members.Length>1);
+        bool compound=!original.Concat(reordered).Any(c=>Grouped(c.Target.Id) || Grouped(c.Responder.Id)) &&
+            Consolidate(original,reordered,tracks,trial.Times);
         if(!compound && original.Count!=1) return Result(null,"original "+reason);
         if(!compound && reordered.Count!=1) return Result(null,"reordered "+secondReason);
         if(compound) primary.Outcome=repeat.Outcome="one compound contact";
@@ -293,15 +371,14 @@ public static partial class ObjectAttribution
         // paths. A contact already made before the switch is not replication.
         if(trial.ShortComparison!=null && b.Time<=effect.First.Fields)
             return Result(null,"contact precedes changed exposure");
-        if(trial.ShortComparison is {} shortPaths)
-        {
-            double repeatGain=Mean(effect,trial.Times,trial.Paths[2])-Mean(effect,trial.Times,trial.Paths[3]);
-            if(shortPaths[0].Zip(shortPaths[1],(x,y)=>(x.Pace!.Value-y.Pace!.Value)*Math.Sign(repeatGain))
-                .Any(d=>d<=-.025)) return Result(null,"conflicting short exposure");
-        }
+        if(ShortConflicts(trial,exposure.OrderGain)) return Result(null,"conflicting short exposure");
         if(a.Target.Id!=b.Target.Id || a.Responder.Id!=b.Responder.Id || Math.Sign(a.Gain)!=Math.Sign(b.Gain))
             return Result(null,"inconsistent attribution");
         var cause=new ObjectCause(a.Target,a.Responder,a.Time,a.Onset,a.Gain,b.Gain,b.Time,b.Onset);
+        if(Grouped(a.Target.Id) || Grouped(a.Responder.Id))
+            cause=cause with {Group=new(bodies.Single(o=>o.Root.Id==a.Target.Id).Members,
+                bodies.Single(o=>o.Root.Id==a.Responder.Id).Members,a.TargetPart,a.ResponderPart,
+                b.TargetPart,b.ResponderPart)};
         if(compound)
         {
             bool target=original[1].Target.Id!=a.Target.Id;

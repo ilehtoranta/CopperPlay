@@ -1,0 +1,45 @@
+namespace CopperPlay;
+
+// Detections are ordered by component area, before any track assignment.
+// A capture contains two single holds, two short orders and optionally two
+// long orders. Each path restarts from the same observation at the fork.
+public sealed record DetectionReplay(VisualMemory View,int Interval,ObjectTrack[][][] Detections)
+{
+    public AttributionTrial Reobserve(AttributionTrial trial)
+    {
+        bool extended=trial.ShortComparison!=null;
+        if(Detections.Length!=(extended ? 6 : 4) || trial.Paths.Length!=4 ||
+           !View.Objects.SequenceEqual(trial.Origin))
+            throw new InvalidDataException("Mismatched detection capture.");
+        EncounterSample[] Trace(int index,EncounterSample[] source)
+        {
+            var frames=Detections[index];
+            if(frames.Length!=source.Length || frames.Length!=trial.Times.Length)
+                throw new InvalidDataException("Mismatched detection deadlines.");
+            var samples=new EncounterSample[frames.Length];
+            var view=View;
+            int previous=Interval,elapsed=0;
+            for(int i=0;i<frames.Length;i++)
+            {
+                int duration=trial.Times[i]-elapsed;
+                if(duration<=0 || frames[i].Length>192 || frames[i].Any(o=>o.Id!=0 || o.Missing!=0 ||
+                    o.Samples!=1 || o.Width<=0 || o.Height<=0 || o.Area<=0))
+                    throw new InvalidDataException("Invalid detection.");
+                view=view.AtInterval(previous,duration).AssociateFrame([],frames[i].ToList(),default);
+                previous=duration;
+                elapsed=trial.Times[i];
+                samples[i]=source[i] with {Objects=view.Objects,Additional=view.MeasuredReserve(),Groups=view.Groups};
+            }
+            TrackContinuity.Extend(samples,frames,trial.Times);
+            return samples;
+        }
+        int order=extended ? 4 : 2;
+        return trial with
+        {
+            OriginGroups=View.Groups,
+            Paths=[Trace(0,trial.Paths[0]),Trace(1,trial.Paths[1]),
+                   Trace(order,trial.Paths[2]),Trace(order+1,trial.Paths[3])],
+            ShortComparison=trial.ShortComparison is {} pair ? [Trace(2,pair[0]),Trace(3,pair[1])] : null
+        };
+    }
+}

@@ -4,7 +4,11 @@ namespace CopperPlay;
 // and duration. It measures responsiveness, never the desirability of an action.
 public sealed record ResponseProbe(string Source,Motor Motor,double Change);
 public sealed record ControlSkill(Motor Motor,double Response,ResponseProbe[] Evidence);
-public sealed record Promotion(bool Accepted,string Reason,double CandidateError=0,double BaselineError=0);
+public sealed record Promotion(bool Accepted,string Reason,double CandidateError=0,double BaselineError=0)
+{
+    // Null for incomplete, reused or otherwise inadmissible control evidence.
+    public bool? ProcedureOutcome {get;init;}
+}
 
 public static class SkillPromotion
 {
@@ -23,7 +27,7 @@ public static class SkillPromotion
             return new(false,"Previously used evidence");
         var train=probes[..Training];
         var checks=probes[Training..];
-        if(train.Any(p=>p.Change<=1e-6)) return new(false,"No repeated effect over omission");
+        if(train.Any(p=>p.Change<=1e-6)) return new(false,"No repeated effect over omission") {ProcedureOutcome=false};
         double predicted=train.Average(p=>p.Change);
         double baseline=prior?.Response??0;
         // Score the frozen prediction before admitting any validation samples.
@@ -33,11 +37,11 @@ public static class SkillPromotion
         double loss=Error(predicted,checks),old=Error(baseline,checks);
         if(loss>=old || loss>=Error(0,checks) ||
            checks.Count(p=>Math.Abs(predicted-p.Change)<Math.Min(p.Change,Math.Abs(baseline-p.Change)))<2)
-            return new(false,"No repeatable improvement",loss,old);
+            return new(false,"No repeatable improvement",loss,old) {ProcedureOutcome=false};
         if(prior!=null && Error(predicted,prior.Evidence.Skip(Training))>Error(baseline,prior.Evidence.Skip(Training)))
             return new(false,"Prior response regressed",loss,old);
         result=new(motor,predicted,probes.ToArray());
-        return new(true,"Improved matched response",loss,old);
+        return new(true,"Improved matched response",loss,old) {ProcedureOutcome=true};
     }
 
     public static Promotion Dynamics(SkillMemory candidate,SkillMemory baseline,Experience[] checks,Experience[] retained)

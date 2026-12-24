@@ -21,7 +21,7 @@
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
   <ItemGroup>
-    <None Update="CopperPlay.props" Pack="true" PackagePath="build/" />
+    <None Update="CopperPlay.props" Pack="true" PackagePath="build/;buildTransitive/" />
     <None Update="README.md;NAVIGATION.md;ENCOUNTERS.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

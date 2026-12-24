@@ -13,5 +13,6 @@
     <CopperPlaySupportsExtendedSearch>true</CopperPlaySupportsExtendedSearch>
     <CopperPlaySupportsContinuationEvidence>true</CopperPlaySupportsContinuationEvidence>
     <CopperPlaySupportsCheckpointCrossing>true</CopperPlaySupportsCheckpointCrossing>
+    <CopperPlaySupportsScopedMemory>true</CopperPlaySupportsScopedMemory>
   </PropertyGroup>
 </Project>

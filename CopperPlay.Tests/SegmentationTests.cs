@@ -1,0 +1,88 @@
+using System.Text.Json;
+
+namespace CopperPlay.Tests;
+
+public sealed class SegmentationTests
+{
+    static int[] Frame(int width,int height)
+    {
+        var pixels=new int[192*128];
+        for(int y=40;y<40+height;y++) Array.Fill(pixels,7,y*192+50,width);
+        return pixels;
+    }
+
+    [Theory]
+    [InlineData(36,3,36,2)]
+    [InlineData(3,36,2,36)]
+    [InlineData(3,4,3,3)]
+    [InlineData(64,8,68,8)]
+    public void RepeatedSizeTransitionsRemainMeasuredWithoutNewIdentities(int w,int h,int nextW,int nextH)
+    {
+        var origin=VisualMemory.Empty.Observe(Frame(w,h),192).Observe(Frame(w,h),192);
+        var id=Assert.Single(origin.Objects).Id;
+        List<ObjectTrack[]> raw=[];
+        var view=origin;
+        foreach(var pixels in new[]{Frame(w,h),Frame(nextW,nextH),Frame(nextW,nextH)})
+        {
+            var ordinary=view.Observe(pixels,192);
+            view=view.ObserveWithDetections(pixels,192,raw.Add);
+            Assert.Equal(ordinary.Objects,view.Objects);
+            Assert.Equal(ordinary.NextId,view.NextId);
+        }
+
+        Assert.True(Assert.Single(raw[1]).RecoveryOnly);
+        EncounterSample[] samples=Enumerable.Range(0,3).Select(_=>new EncounterSample([],[],.5)).ToArray();
+        var trial=new AttributionTrial(origin.Objects,[2,4,6],[samples,samples,samples,samples]);
+        var capture=new DetectionReplay(origin,2,Enumerable.Range(0,4).Select(_=>raw.ToArray()).ToArray());
+        var saved=JsonSerializer.Deserialize<DetectionReplay>(JsonSerializer.Serialize(capture))!;
+        foreach(var path in saved.Reobserve(trial).Paths)
+        foreach(var sample in path.Skip(1))
+        {
+            var segment=Assert.Single(sample.Additional);
+            Assert.Equal(id,segment.Id);
+            Assert.Equal(nextW*nextH,segment.Area);
+            Assert.Equal(nextW,segment.Width);
+            Assert.Equal(nextH,segment.Height);
+            Assert.False(segment.RecoveryOnly);
+        }
+    }
+
+    [Fact]
+    public void NeitherAmbiguousStripsNorOneUnconfirmedSampleCanReplaceATrack()
+    {
+        var view=VisualMemory.Empty.Observe(Frame(36,3),192).Observe(Frame(36,3),192);
+        var ambiguous=new int[192*128];
+        foreach(int y in new[]{39,40,43,44}) Array.Fill(ambiguous,7,y*192+50,36);
+        foreach(var images in new[]{new[]{ambiguous,ambiguous},new[]{Frame(36,2),new int[192*128]}})
+        {
+            var current=view;
+            List<ObjectTrack[]> detections=[[]];
+            List<EncounterSample> samples=[new(view.Objects,[],.5)];
+            foreach(var frame in images)
+            {
+                current=current.ObserveWithDetections(frame,192,detections.Add);
+                samples.Add(new(current.Objects,[],.5));
+            }
+            var trace=samples.ToArray();
+            TrackContinuity.Extend(trace,detections,[2,4,6]);
+            Assert.All(trace,s=>Assert.Empty(s.Additional));
+        }
+    }
+
+    [Fact]
+    public void RejectsNoiseAndBoundsRecoveryCandidates()
+    {
+        var image=new int[192*128];
+        for(int y=0;y<40;y++)
+        for(int j=0;j<2;j++) Array.Fill(image,7,(3*y+j)*192+8,12);
+        Array.Fill(image,9,121*192,50);
+        var view=VisualMemory.Empty.ObserveWithDetections(image,192,parts=>
+        {
+            Assert.Equal(32,parts.Length);
+            Assert.All(parts,p=>Assert.True(p.RecoveryOnly && p.Color==7));
+        });
+        Assert.Empty(view.Objects);
+        Assert.Empty(view.Groups);
+        Assert.Equal(1,view.NextId);
+    }
+}

@@ -32,18 +32,51 @@ internal sealed record ContactBody(ObjectTrack Root,int Start,ObjectTrack[] Memb
     internal ObjectTrack[] Visible(EncounterSample frame)=>frame.Objects.Concat(frame.Additional)
         .Where(o=>Members.Any(m=>o.Continues(m))).ToArray();
 
-    // Only shared-prefix groups are bound, so their member IDs are already
-    // canonical. Recheck measurements against the canonical path on every step.
+    // Resolve the original IDs in anchor order even if the group detector
+    // has stopped reporting them together. Never substitute new neighbours.
+    internal ObjectTrack[]? Measurements(EncounterSample frame,bool initial=false)
+    {
+        var parts=new ObjectTrack[Members.Length];
+        for(int i=0;i<Members.Length;i++)
+        {
+            var member=Members[i];
+            var part=frame.Objects.FirstOrDefault(o=>o.Continues(member)) ??
+                (initial ? null : frame.Additional.FirstOrDefault(o=>o.Continues(member)));
+            if(part==null) return null;
+            parts[i]=part;
+        }
+        return parts;
+    }
+
+    // For exclusion only, widen a measured component around its own centre
+    // to cover every piece of a possible split. An unassigned piece can
+    // enlarge the exclusion zone, but cannot stand in for the original ID.
+    internal ObjectTrack[]? Clearance(EncounterSample frame)
+    {
+        var parts=Measurements(frame);
+        if(parts==null) return null;
+        foreach(var split in frame.Groups)
+        {
+            if(split.SplitFrom==null) continue;
+            int index=Array.FindIndex(parts,p=>p.Id==split.Id);
+            if(index<0) continue;
+            var measured=parts[index];
+            if(split.Missing!=0 || !split.Parts.Contains(measured) ||
+               split.Parts.Any(p=>p.Missing!=0)) return null;
+            parts[index]=measured with
+            {
+                Width=split.Parts.Max(p=>p.Width+2*Math.Abs(p.X-measured.X)),
+                Height=split.Parts.Max(p=>p.Height+2*Math.Abs(p.Y-measured.Y))
+            };
+        }
+        return parts;
+    }
+
     internal ObjectTrack[]? Read(EncounterSample frame,bool initial=false)
     {
-        ObjectTrack? At(ObjectTrack member)=>frame.Objects.FirstOrDefault(o=>o.Continues(member)) ??
-            (initial ? null : frame.Additional.FirstOrDefault(o=>o.Continues(member)));
-        if(Members.Length==1) return At(Root) is {} track ? [track] : null;
+        var parts=Measurements(frame,initial);
+        if(parts==null || Members.Length==1) return parts;
         var group=frame.Groups.FirstOrDefault(g=>g.Id==Root.Id);
-        if(group==null || group.SplitFrom!=null || group.Missing!=0 ||
-            group.Parts.Length!=Members.Length) return null;
-        for(int i=0;i<Members.Length;i++)
-            if(At(Members[i])!=group.Parts[i]) return null;
-        return group.Parts;
+        return group is {SplitFrom:null,Missing:0} && parts.SequenceEqual(group.Parts) ? parts : null;
     }
 }

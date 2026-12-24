@@ -146,7 +146,7 @@ internal static class ComponentGroups
             for(int j=i+1;j<nearby.Length;j++)
             {
                 var b=nearby[i];var c=nearby[j];
-                if(Math.Max(b.Area,c.Area)>=a.Area*.85 || !Close(b,c) ||
+                if(Math.Max(b.Area,c.Area)>=a.Area*.85 ||
                     Math.Abs(b.Area+c.Area-a.Area)>a.Area/4) continue;
                 int left=Math.Min(Left(b),Left(c)),top=Math.Min(Top(b),Top(c));
                 int w=Math.Max(Left(b)+b.Width,Left(c)+c.Width)-left;
@@ -156,6 +156,17 @@ internal static class ComponentGroups
                 int cx=left+(w-1)/2,cy=top+(h-1)/2;
                 var union=a with {X=cx,Y=cy,Dx=cx-a.X-camera.X,Dy=cy-a.Y-camera.Y};
                 if(!Near(union)) continue;
+                // Permit a wider cut only when the two outer ends and
+                // both long edges still coincide with the previous outline.
+                if(!Close(b,c))
+                {
+                    bool aligned=b.Height==a.Height && c.Height==a.Height && b.Y==c.Y &&
+                        w-b.Width-c.Width<=a.Width/5 ||
+                        b.Width==a.Width && c.Width==a.Width && b.X==c.X &&
+                        h-b.Height-c.Height<=a.Height/5;
+                    if(!aligned || Math.Abs(cx-x)>1 || Math.Abs(cy-y)>1 ||
+                        Math.Abs(w-a.Width)>1 || Math.Abs(h-a.Height)>1) continue;
+                }
                 ObjectTrack Resolve(ObjectTrack part)=>now.Values.FirstOrDefault(o=>Same(o,part))??part;
                 ObjectTrack[] parts=[Resolve(b),Resolve(c)];
                 if(current!=null && !parts.Contains(current) ||

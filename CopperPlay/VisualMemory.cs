@@ -11,6 +11,12 @@ public sealed record ObjectTrack(int Id,int Color,int X,int Y,int Width,int Heig
     public int? FirstColor {get;init;}
     public int? PreviousColor {get;init;}
     public ushort Shape {get;init;}
+    // Segments outside the normal size range are only evidence for an
+    // established identity in a dense comparison. Never seed a new track.
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RecoveryOnly {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Detached {get;init;}
     internal bool Continues(ObjectTrack prior)=>Id==prior.Id && Missing==0 &&
         (Color==prior.Color || (FirstColor??Color)==(prior.FirstColor??prior.Color));
 }
@@ -127,25 +133,58 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
         }
         fields.AddRange(readings);
         var candidates=Components(image,width,height,fields,capture==null ? 64 : 192);
-        for(int index=0;index<candidates.Count;index++)
-        {
-            var part=candidates[index];
-            int left=part.X-(part.Width-1)/2,top=part.Y-(part.Height-1)/2;
-            int bits=0;
-            for(int y=0;y<4;y++)
-            for(int x=0;x<4;x++)
-                if(image[(top+(2*y+1)*part.Height/8)*width+left+(2*x+1)*part.Width/8]==part.Color)
-                    bits|=1<<(4*y+x);
-            candidates[index]=part with {Shape=(ushort)bits};
-        }
-        capture?.Invoke(candidates.ToArray());
-        return AssociateFrame(fields,candidates,camera);
+        for(int i=0;i<candidates.Count;i++) candidates[i]=WithShape(candidates[i],image,width);
+        return AssociateFrame(fields,candidates,camera,image,width,capture);
     }
 
-    internal VisualMemory AssociateFrame(List<Indicator> fields,List<ObjectTrack> candidates,CameraMotion camera)
+    static ObjectTrack WithShape(ObjectTrack part,int[] image,int width)
     {
-        var after=Associate(fields,candidates.Count>64 ? candidates.GetRange(0,64) : candidates,camera);
-        return ComponentGroups.Update(this,after,candidates,camera);
+        int left=part.X-(part.Width-1)/2,top=part.Y-(part.Height-1)/2;
+        int bits=0;
+        for(int y=0;y<4;y++)
+        for(int x=0;x<4;x++)
+            if(image[(top+(2*y+1)*part.Height/8)*width+left+(2*x+1)*part.Width/8]==part.Color)
+                bits|=1<<(4*y+x);
+        return part with {Shape=(ushort)bits};
+    }
+
+    internal VisualMemory AssociateFrame(List<Indicator> fields,List<ObjectTrack> candidates,CameraMotion camera,
+        int[]? pixels=null,int width=0,Action<ObjectTrack[]>? capture=null)
+    {
+        var ordinary=candidates.Count==0 || !candidates[^1].RecoveryOnly ? candidates :
+            candidates.Where(o=>!o.RecoveryOnly).ToList();
+        var after=Associate(fields,ordinary.Count>64 ? ordinary.GetRange(0,64) : ordinary,camera);
+        var contours=pixels==null ? candidates.Where(o=>o.Detached).ToArray() :
+            ComponentContours.Find(pixels,width,fields,after).Distinct().Take(16)
+                .Select(o=>WithShape(o,pixels,width)).ToArray();
+        capture?.Invoke([..candidates,..contours]);
+        after=ComponentContours.Restore(this,after,contours,camera);
+        return ComponentGroups.Update(this,after,ordinary,camera);
+    }
+
+    // A compact object can extend along one axis without scaling along
+    // the other. Require agreement of the two stable edges, the projected
+    // centre or one end, and the relative pixel occupancy.
+    static bool Deforms(ObjectTrack a,ObjectTrack b,double dx,double dy)
+    {
+        if(a.Color!=b.Color || a.Samples<3 || a.Missing>1 ||
+           Math.Min(Math.Min(a.Width,a.Height),Math.Min(b.Width,b.Height))<4 ||
+           a.Shape==0 || b.Shape==0 ||
+           System.Numerics.BitOperations.PopCount((uint)(a.Shape^b.Shape))>3) return false;
+        double f1=(double)a.Area/(a.Width*a.Height),f2=(double)b.Area/(b.Width*b.Height);
+        // Sparse silhouettes need a stronger normalized mask match.
+        if(Math.Abs(f1-f2)>.12 || Math.Min(f1,f2)<.65 &&
+            (a.Shape!=b.Shape || Math.Min(f1,f2)<.25 || Math.Abs(f1-f2)>.04)) return false;
+        bool Axis(int length,int next,int breadth,int other,double along,double across)
+        {
+            double ratio=(double)next/length;
+            return ratio is >=.24 and <=4.2 && (ratio<.65 || ratio>1.55) &&
+                Math.Abs(breadth-other)<=Math.Max(1,breadth/10) && Math.Abs(across)<=1.5 &&
+                (Math.Abs(along)<=1.5 ||
+                 Math.Abs(Math.Abs(along)-Math.Abs(next-length)*.5)<=1);
+        }
+        return Axis(a.Width,b.Width,a.Height,b.Height,dx,dy) ||
+               Axis(a.Height,b.Height,a.Width,b.Width,dx,dy);
     }
 
     private VisualMemory Associate(List<Indicator> fields,List<ObjectTrack> candidates,CameraMotion camera)
@@ -167,6 +206,20 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
             double dy=b.Y-(double)a.Y-camera.Y-a.Dy*(1d+a.Missing);
             double distance=Math.Sqrt(dx*dx+dy*dy);
             int span=Math.Max(a.Width,a.Height);
+            if((resize || a.Missing>0) && Deforms(a,b,dx,dy) &&
+               // Another fragment in the previous footprint makes an
+               // apparent contraction ambiguous. Check the reverse for growth.
+               !candidates.Any(t=>t!=b && t.Color==a.Color && t.Area>=a.Area*.1 &&
+                   2*Math.Abs(t.X-a.X-camera.X-a.Dx)<a.Width+t.Width &&
+                   2*Math.Abs(t.Y-a.Y-camera.Y-a.Dy)<a.Height+t.Height) &&
+               !prior.Any(t=>t.Id!=a.Id && t.Missing==0 && t.Color==a.Color &&
+                   2*Math.Abs(t.X+camera.X+t.Dx-b.X)<t.Width+b.Width &&
+                   2*Math.Abs(t.Y+camera.Y+t.Dy-b.Y)<t.Height+b.Height))
+            {
+                // Prefer a regular continuation when one is available.
+                pairs.Add((i,j,10+distance));
+                continue;
+            }
             if(distance>Math.Max(12,span)*Math.Min(2,1+a.Missing)) continue;
             double cost=distance+Math.Abs(a.Width-b.Width)+Math.Abs(a.Height-b.Height);
             if(change || resize || a.Missing>0)
@@ -253,6 +306,7 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
         var seen=new bool[image.Length];
         var queue=new Queue<int>();
         var parts=new List<ObjectTrack>();
+        List<ObjectTrack>? details=limit>64 ? [] : null;
         for(int i=0;i<image.Length;i++)
         {
             if(seen[i]) continue;
@@ -271,10 +325,14 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
                 if(y>0) Visit(k-w);
                 if(y+1<h) Visit(k+w);
             }
-            if(count<12 || r-l<2 || b-t<2 || r-l>w/3 || b-t>h/3 ||
-                fields.Any(f=>l<f.X+f.Width && r>=f.X && t<f.Y+f.Height && b>=f.Y)) continue;
-            parts.Add(new(0,color,(l+r)/2,(t+b)/2,r-l+1,b-t+1,count));
+            bool detail=count<12 || r-l<2 || b-t<2 || r-l>w/3 || b-t>h/3;
+            if(detail && (details==null || count<8 || r==l || b==t || r-l>w/2 || b-t>h/2)) continue;
+            if(fields.Any(f=>l<f.X+f.Width && r>=f.X && t<f.Y+f.Height && b>=f.Y)) continue;
+            (detail ? details! : parts).Add(new(0,color,(l+r)/2,(t+b)/2,r-l+1,b-t+1,count)
+                {RecoveryOnly=detail});
         }
-        return parts.OrderByDescending(p=>p.Area).Take(limit).ToList();
+        var selected=parts.OrderByDescending(p=>p.Area).Take(limit).ToList();
+        if(details!=null) selected.AddRange(details.OrderByDescending(p=>p.Area).Take(32));
+        return selected;
     }
 }

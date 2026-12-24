@@ -3,14 +3,37 @@ namespace CopperPlay;
 public enum OutcomeKind { Unknown, Progress, Death, Defeat, Victory, PossibleDeath, Conflict }
 public sealed record OutcomeFrame(string[] Lines, Dictionary<string,long> Counters);
 public sealed record OutcomeWindow(OutcomeFrame Before, OutcomeFrame End, OutcomeFrame Later,
-    OutcomeFrame[] Omitted, bool ReturnedToEarlierView = false);
+    OutcomeFrame[] Omitted, bool ReturnedToEarlierView = false)
+{
+    public PlaceSample? Place { get; init; }
+}
+// New credits confirmed at this observation. Action is a position on this path.
+public sealed record RewardCredit(string Counter,int Action,decimal Amount);
 public sealed record OutcomeReading(OutcomeKind Kind, string Reason, double Progress,
-    string[] Advances, bool Shared);
+    string[] Advances, bool Shared)
+{
+    public int Milestones { get; init; }
+    public RewardCredit[] Credits { get; init; } = [];
+    public IReadOnlyDictionary<string,decimal> Rewards { get; init; } = new Dictionary<string,decimal>();
+    public int Territory { get; init; }
+    public bool Promising { get; init; }
+}
 
 // One instance per search. History is inherited only from the actual parent, never siblings.
 public sealed class ColdOutcomes
 {
-    private sealed record Track(long High, int Advances);
+    private const int ForecastEdges=3;
+    private sealed record Forecast(int Action,long End,long Target,int Remaining);
+    private sealed record Track(long High, int Advances, decimal Earned=0, Forecast? Pending=null)
+    {
+        public Track Credit(string key,int action,long baseline,long confirmed,List<RewardCredit> credits)
+        {
+            decimal amount=(decimal)confirmed-Math.Max(High,baseline);
+            credits.Add(new(key,action,amount));
+            return new(confirmed,Advances+1,Earned+amount);
+        }
+    }
+    private readonly Dictionary<int,ColdPlace?> places = new() { [0]=null };
     private sealed record History(Dictionary<string,Track> Tracks, HashSet<string> Milestones);
     private readonly Dictionary<int,History> paths = new() { [0]=new(new(),new()) };
 
@@ -49,30 +72,80 @@ public sealed class ColdOutcomes
         if(id<=parent || paths.ContainsKey(id) || !paths.TryGetValue(parent,out var prior))
             throw new ArgumentException("Expected a new child of a known observation.");
         var path=new History(new(prior.Tracks),new(prior.Milestones));
+        var place=window.Place==null ? places[parent] : ColdPlace.Advance(places[parent],window.Place);
+        places.Add(id,place);
         paths.Add(id,path);
         var (before,end,later,controls,returned)=window;
         var kind=Stable(end,later);
         bool shared=kind!=OutcomeKind.Unknown && controls.Any(c=>Stable(c,c)==kind);
         if(kind!=OutcomeKind.Conflict && Stable(before,before)==kind) kind=OutcomeKind.Unknown;
         var gains=new List<string>();
+        var credits=new List<RewardCredit>();
+        bool promising=false;
         bool loss=false;
         foreach(var (key,start) in before.Counters)
         {
-            if(!end.Counters.TryGetValue(key,out long value) || !later.Counters.TryGetValue(key,out long after)
-                || controls.Length==0 || !controls.All(c=>c.Counters.TryGetValue(key,out long passive) && passive==start))
-                continue;
-            if(value<start && after==value && start>0 && value==start-1) loss=true;
+            if(!end.Counters.TryGetValue(key,out long value) || !later.Counters.TryGetValue(key,out long after)) continue;
+            bool HeldAt(long baseline) => controls.Length>0 &&
+                controls.All(c=>c.Counters.TryGetValue(key,out long passive) && passive==baseline);
+            bool isolated=HeldAt(start);
             var old=path.Tracks.GetValueOrDefault(key,new Track(start,0));
+            if(old.Pending is {} pending)
+            {
+                path.Tracks[key]=old=old with { Pending=null };
+                bool continuous=start==pending.End && value>=start && after>=value;
+                if(continuous && value>=pending.Target)
+                {
+                    old=old.Credit(key,pending.Action,old.High,pending.Target,credits);
+                    // The omission includes the earlier payoff. Only the excess
+                    // over that common baseline can belong to the new input.
+                    if(HeldAt(pending.Target))
+                    {
+                        if(value>pending.Target && after==value)
+                            old=old.Credit(key,id,pending.Target,value,credits);
+                        else if(after>value)
+                            old=old with { Pending=new(id,value,after,ForecastEdges) };
+                    }
+                    // Skip unattributed drift, retaining the baseline of a new forecast.
+                    path.Tracks[key]=old.Pending==null ? old with { High=value } : old;
+                    if(old.Advances>=2) gains.Add(key);
+                    promising=true;
+                    continue;
+                }
+                // A short action may finish before the predicted payoff. Keep
+                // its source only while omission still predicts the same target.
+                if(continuous && pending.Remaining>1 && after==pending.Target &&
+                    controls.All(c=>c.Counters.TryGetValue(key,out long v) && v>=start && v<=after) &&
+                    controls.Any(c=>c.Counters[key]==after))
+                {
+                    path.Tracks[key]=old with { Pending=pending with { End=value,Remaining=pending.Remaining-1 } };
+                    promising=true;
+                    continue;
+                }
+            }
             if(value<old.High || after<value)
             {
-                // A reversible gauge must earn fresh support. Never reward revisiting its old peak.
                 path.Tracks[key]=new(Math.Max(old.High,value),0);
+                if(isolated && value<start && after==value && start>0 && value==start-1) loss=true;
+                continue;
+            }
+            if(!isolated) continue;
+            if(value<start && after==value && start>0 && value==start-1) loss=true;
+            if(after>value && value>=start && after>old.High)
+            {
+                path.Tracks[key]=old with {High=Math.Max(start,old.High),Pending=new(id,value,after,ForecastEdges)};
+                promising=true;
                 continue;
             }
             if(value<=start || value<=old.High || after!=value) continue;
-            path.Tracks[key]=new(value,old.Advances+1);
+            path.Tracks[key]=old.Credit(key,id,start,value,credits);
+            promising=true;
             if(old.Advances>=1) gains.Add(key);
         }
+        // Missing observations break continuity.
+        foreach(var (key,track) in prior.Tracks)
+            if(track.Pending!=null && path.Tracks[key]==track)
+                path.Tracks[key]=track with {Pending=null};
         bool milestone=kind==OutcomeKind.Progress && !shared;
         if(milestone)
             foreach(string message in Messages(end).Intersect(Messages(later)).Where(s=>Meaning(s)==OutcomeKind.Progress))
@@ -80,13 +153,21 @@ public sealed class ColdOutcomes
         double score=path.Milestones.Count*2.0+path.Tracks.Values.Sum(t=>Math.Log2(Math.Max(1,t.Advances)));
         if(kind==OutcomeKind.Conflict || (kind==OutcomeKind.Victory && loss && returned))
             return new(OutcomeKind.Conflict,"incompatible endpoint evidence",0,[],shared);
+        OutcomeReading WithRewards(OutcomeReading reading) => reading with
+        {
+            Milestones=path.Milestones.Count,
+            Credits=credits.ToArray(),
+            Rewards=path.Tracks.Where(t=>t.Value.Advances>=2).ToDictionary(t=>t.Key,t=>t.Value.Earned)
+        };
         if(kind is OutcomeKind.Death or OutcomeKind.Defeat or OutcomeKind.Victory)
-            return new(kind,"persistent result message",score,[],shared);
+            return WithRewards(new(kind,"persistent result message",score,[],shared));
         if(loss && returned)
             return new(OutcomeKind.PossibleDeath,"unit loss and return to an earlier view",0,[],false);
-        if(milestone || gains.Count>0)
-            return new(OutcomeKind.Progress,milestone ? "persistent milestone" : "repeated counter gains versus omission",
-                score,gains.ToArray(),shared);
-        return new(OutcomeKind.Unknown,"no confirmed advance",score,[],shared);
+        bool advance=milestone || gains.Count>0;
+        int area=place?.Covered??0;
+        return WithRewards(new(advance ? OutcomeKind.Progress : OutcomeKind.Unknown,
+            milestone ? "persistent milestone" : advance ? "repeated counter gains versus omission" :
+            promising ? "counter candidate" : "no confirmed advance",score,gains.ToArray(),shared)
+            { Territory=area,Promising=promising || area>(places[parent]?.Covered??0) });
     }
 }

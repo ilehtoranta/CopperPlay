@@ -3,7 +3,13 @@ namespace CopperPlay;
 // Progress is an absolute measurement, never a reward for repeatedly crossing a boundary.
 // A failure key describes an observed outcome, not a diagnosis of a software defect.
 public sealed record ColdEvidence(string State, double Progress = 0, string? Failure = null, bool Goal = false,
-    bool SuspectedStall = false, string? Concern = null);
+    bool SuspectedStall = false, string? Concern = null)
+{
+    public int Territory { get; init; }
+    public int Milestones { get; init; }
+    public IReadOnlyDictionary<string,decimal> Rewards { get; init; } = new Dictionary<string,decimal>();
+    public bool Promising { get; init; }
+}
 public sealed record ColdStep<T>(T Input, string Picture);
 public sealed record ColdFailure<T>(string Kind, string State, int Count, int Example,
     int Rewind, ColdStep<T>[] Reproduction, int[] Alternatives);
@@ -24,6 +30,7 @@ public sealed class ColdSearch<T>
     private readonly Dictionary<int,int> rewind = new();
     private readonly HashSet<int> closed = [];
     private int preferred = -1;
+    private readonly Dictionary<string,decimal> maxima = new();
     public int Best { get; private set; }
     public IReadOnlyList<ColdEvidence> Evidence => observations.AsReadOnly();
 
@@ -40,6 +47,7 @@ public sealed class ColdSearch<T>
     public void Record(int id, ColdEvidence evidence)
     {
         if(id!=observations.Count || id>=tree.Positions.Count || string.IsNullOrWhiteSpace(evidence.State)
+            || evidence.Milestones<0 || evidence.Rewards.Any(r=>r.Value<=0)
             || !double.IsFinite(evidence.Progress) || ((evidence.Failure!=null || evidence.SuspectedStall) && evidence.Goal))
             throw new ArgumentException("Expected one consistent observation per new position.");
         var node=tree.Positions[id];
@@ -54,7 +62,7 @@ public sealed class ColdSearch<T>
         losses.Add(0);
         children.Add(0);
         seen[evidence.State]=seen.GetValueOrDefault(evidence.State)+1;
-        if(id==0) return;
+        if(id==0) { Consider(id); return; }
         children[parent]++;
         var a=node.Action!;
         var intentKey=(a.Control,a.Target,a.Timing);
@@ -86,10 +94,30 @@ public sealed class ColdSearch<T>
             for(int p=parent;p>=0;p=tree.Positions[p].Parent) losses[p]++;
             return;
         }
-        var best=observations[Best];
-        if((evidence.Goal && !best.Goal) || (evidence.Goal==best.Goal &&
-           (evidence.Progress>best.Progress || evidence.Progress==best.Progress && node.Time<tree.Positions[Best].Time)))
-            Best=id;
+        Consider(id);
+    }
+
+    // Compare each counter in its own units. Frequency resolves equal returns.
+    private (bool Goal,int Milestones,decimal Return,double Progress,long Time) Rank(int id)
+    {
+        var e=observations[id];
+        decimal reward=e.Rewards.Sum(r=>r.Value/maxima[r.Key]);
+        return (e.Goal,e.Milestones,reward,e.Progress,-(long)tree.Positions[id].Time);
+    }
+
+    private void Consider(int id)
+    {
+        bool changed=false;
+        foreach(var (key,value) in observations[id].Rewards)
+            if(value>maxima.GetValueOrDefault(key))
+            {
+                maxima[key]=value;
+                changed=true;
+            }
+        // A new scale can change the relative ranking of two older routes.
+        if(changed && maxima.Count>1)
+            Best=Enumerable.Range(0,id+1).Where(i=>!Terminal(i) && !observations[i].SuspectedStall).MaxBy(Rank);
+        else if(Rank(id).CompareTo(Rank(Best))>0) Best=id;
     }
 
     private bool Terminal(int i) => observations[i].Failure!=null;
@@ -101,7 +129,7 @@ public sealed class ColdSearch<T>
     {
         var node=tree.Positions[id];
         bool suspect=reading.Kind==OutcomeKind.PossibleDeath;
-        bool stalled=reading.Kind==OutcomeKind.Unknown && node.Depth>=2 && Quiet(node) &&
+        bool stalled=!reading.Promising && reading.Kind==OutcomeKind.Unknown && node.Depth>=2 && Quiet(node) &&
             Quiet(tree.Positions[node.Parent]) && node.Action!.Control!="wait";
         string? failure=reading.Kind switch
         {
@@ -110,7 +138,9 @@ public sealed class ColdSearch<T>
             _=>null
         };
         return new(node.Result.Pictures[^1],reading.Progress,failure,reading.Kind==OutcomeKind.Victory,
-            suspect || stalled,suspect ? "possible death" : null);
+            suspect || stalled,suspect ? "possible death" : null)
+            {Territory=reading.Territory,Promising=reading.Promising,
+                Milestones=reading.Milestones,Rewards=reading.Rewards};
     }
 
     // A matched omission filters passive animations and ticking clocks. Count distinct
@@ -137,7 +167,17 @@ public sealed class ColdSearch<T>
             var e=observations[i];
             double score=.6*e.Progress+.4*peaks[i];
             double curiosity=1.0/seen[e.State]+1.0/(1+visits[i]);
-            return explore ? curiosity : score+curiosity-.35*children[i]-.5*losses[i]/(1+visits[i])
+            double extension=0;
+            // Spend a bounded extra horizon after evidence. Decay the bonus on
+            // plateaus, keep periodic exploration and never bypass hard limits.
+            int budget=3+Math.Min(9,e.Territory+(int)Math.Clamp(e.Progress*3,0,9));
+            for(int p=i,age=0;p>0 && age<budget;p=tree.Positions[p].Parent,age++)
+                if(observations[p].Promising)
+                {
+                    extension=1.5*(budget-age)/budget/(1+visits[i]);
+                    break;
+                }
+            return explore ? curiosity : score+extension+.25*Math.Log2(1+e.Territory)+curiosity-.35*children[i]-.5*losses[i]/(1+visits[i])
                 -.25*Plateau(i)
                 -(e.SuspectedStall ? 1 : 0);
         }

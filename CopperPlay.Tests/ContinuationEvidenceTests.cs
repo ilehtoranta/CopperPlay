@@ -62,6 +62,28 @@ public sealed class ContinuationEvidenceTests
         Assert.DoesNotContain(result.Trials,t=>t.Parent==null && t.Accepted);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnimatedExitRequiresAnExactFailedPeer(bool matches)
+    {
+        var plan=Enumerable.Range(0,24).Select(i=>new InputSegment([i%2==0?"a":"b"],30,0,0)).ToArray();
+        int calls=0;
+        var result=ExtendedSearch.Explore(plan,24,0,360,(p,t)=>
+        {
+            var samples=Scenes(t.Length,false,false);
+            if(++calls==3)
+                for(int i=1;i<=5;i++)
+                {
+                    var view=Frame(i==1 && matches ? 0 : 20*i);
+                    samples[^i]=samples[^i] with {View=view,AlternateView=view};
+                }
+            return samples;
+        });
+        Assert.Equal(matches,result.Trials[1].Evidence!.Converged);
+        Assert.Equal(matches?ContinuationState.LikelyFailure:ContinuationState.Unknown,result.Trials[1].Evidence!.State);
+    }
+
     [Fact]
     public void FailureAtLongHorizonVetoesEarlySurvival()
     {

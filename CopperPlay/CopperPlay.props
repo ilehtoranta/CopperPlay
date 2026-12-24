@@ -11,5 +11,6 @@
     <CopperPlaySupportsRouteProgress>true</CopperPlaySupportsRouteProgress>
     <CopperPlaySupportsExtendedSearch>true</CopperPlaySupportsExtendedSearch>
     <CopperPlaySupportsContinuationEvidence>true</CopperPlaySupportsContinuationEvidence>
+    <CopperPlaySupportsCheckpointCrossing>true</CopperPlaySupportsCheckpointCrossing>
   </PropertyGroup>
 </Project>

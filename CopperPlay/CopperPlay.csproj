@@ -4,9 +4,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>CopperPlay</PackageId>
-    <Version>0.4.0</Version>
-    <PackageVersion>0.4.0</PackageVersion>
-    <PackageReleaseNotes>Learn encounter responses, adapt section controls and rank cold search routes by confirmed progress.</PackageReleaseNotes>
+    <Version>0.5.0</Version>
+    <PackageVersion>0.5.0</PackageVersion>
+    <PackageReleaseNotes>Measure progress toward objectives, verify checkpoint crossings and adapt encounter responses using tracked object groups and repeated observations.</PackageReleaseNotes>
     <PackageTags>simulation;planning;navigation;control;learning;games</PackageTags>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>

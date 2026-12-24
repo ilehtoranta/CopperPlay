@@ -2,7 +2,7 @@
 
 ## Progress signals
 
-CopperScreen enables cold progress by default with CopperPlay 0.5.0. A matched
+CopperScreen enables cold progress by default with CopperPlay 0.6.0. A matched
 control must hold the counter steady before a gain can start a hypothesis.
 The first gain buys more exploration. A second supported gain contributes
 to progress. Exploration scores reflect advance frequency.
@@ -91,7 +91,7 @@ the exact prefixes remain replayable.
 
 ## CopperScreen offline probe
 
-Build `tools/LongplayProbe/LongplayProbe.csproj` with the default CopperPlay 0.5.0 reference.
+Build `tools/LongplayProbe/LongplayProbe.csproj` with the default CopperPlay 0.6.0 reference.
 
 Run the probe with `--offline-cold checkpoint new-report ROM disk attempts`.
 The probe uses the existing A500 profile, replays the saved prefix and runs

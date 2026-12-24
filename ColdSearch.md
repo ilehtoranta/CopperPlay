@@ -1,5 +1,40 @@
 # Cold search
 
+## Development progress signals
+
+On the development builds use a local package with CopperPlayColdSearch,
+CopperPlayColdProgress and CopperPlayProgress enabled in the host. A matched
+control must hold the counter steady before a gain can start a hypothesis.
+The first gain buys more exploration. A second supported gain contributes
+to progress. Exploration scores reflect advance frequency.
+
+An isolated follow-up increase starts a forecast tied to the action's
+position. Each child inherits the forecast independently. The counter must
+remain continuous and reach the target on an actual endpoint with a stable
+or higher follow-up. Shorter actions can extend the wait to at most three
+edges when their omissions also predict the same target and stay within
+the expected range. Missing readings, regression or a lost prediction
+cancel the outstanding forecast.
+
+`OutcomeReading.Credits` lists newly attributed amounts and source positions,
+including first gains still awaiting repetition. When every omission of the
+current action holds at the earlier target, the earlier action earns the
+predicted amount and the current action can earn a separate stable excess.
+If that excess is still growing, it starts its own forecast. Ambiguous
+overshoot earns no extra credit. `Advances` names each advancing counter
+once per observation, even if two actions earned separate credits.
+
+ColdPlaces uses the semantic place probe's pooled colour descriptor and
+clipped distance, comparing up to six views on the current ancestry. It
+counts newly reached areas only after input-dependent camera displacement
+survives follow-up. Place coverage affects exploration, never victory.
+This conservative estimate misses traversal on a stationary camera and
+can drift across cuts. It does not import a demonstrated route or inputs.
+
+Promising edges extend the priority bonus for three to twelve decisions
+depending on progress and territory. Explicit depth, field and transition
+limits still apply. The best replay remains selected by objective evidence.
+
 Use one `ColdSearch<T>` per fresh `EpisodeSearch<T>`. The host supplies a root
 observation, a finite menu of available experiments and a simulator. No control
 mapping or demonstrations from another session are required.
@@ -63,4 +98,15 @@ The English message vocabulary is generic. Unreadable scenes and unsupported
 languages may return Unknown. A bare game-over message has ambiguous polarity.
 Repeated milestones with identical wording earn credit once per path. Preserve
 the observation windows or the outcome model for continuity across sessions.
+
+ColdSearch selects the best eligible route by victory, distinct milestones,
+confirmed return, progress frequency and finally shorter elapsed time. Each
+counter needs at least two isolated gains on the same path. Its return sums
+attributable increases above the previous high, excluding starting values and
+passive drift. Each delayed credit is capped at its own forecast.
+Each return is divided by the best eligible return for that counter before
+summing across counters. New maxima can therefore change the ranking of
+earlier routes. Exploration still uses the original frequency signal. Archived
+observations without reward amounts retain their original progress ranking.
+
 The desktop play loop is unaffected.

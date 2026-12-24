@@ -101,6 +101,39 @@ public sealed class NearMissTests
     }
 
     [Fact]
+    public void TransfersRelativeTimingAcrossDifferentHoldsOnlyWithIndependentAgreement()
+    {
+        var trace=Learner().Gauge!;
+        var memory=new PaceMemory();
+        var a=new PaceCorrection("scope","first",[.20,.01,-.01],trace.Gauge,77,
+            Hold("a"),Hold("b") with {Fields=15},.1);
+        var b=a with {Source="second",Reading=82,Context=[.22,.02,0],
+            Proposed=Hold("a") with {Fields=40},Pulse=Hold("b") with {Fields=20}};
+        InputSegment? Try(double[] state,int fields=24)=>memory.Recall("scope","new",state,trace,
+            Hold("a") with {Fields=fields});
+        double[] current=[.21,.015,-.005];
+        Assert.True(memory.Learn(a));
+        Assert.True(memory.Learn(a with {Proposed=Hold("a") with {Fields=28},Pulse=Hold("b") with {Fields=14}}));
+        Assert.Null(Try(current));
+        Assert.True(memory.Learn(b));
+        Assert.Equal(12,Try(current)!.Fields);
+        Assert.Equal("b",Try(current)!.Held.Single());
+        Assert.Equal(20,Try(current,60)!.Fields);
+        Assert.Null(Try(current,61));
+        Assert.Null(Try([.21,-.08,.08]));
+        Assert.Null(Try([.42,.015,-.005]));
+        // Both within broad support, neither close enough to anchor a transfer.
+        Assert.Null(Try([.248,.015,-.005]));
+        Assert.Null(memory.Recall("scope","new",current,trace,Hold("a") with {X=1}));
+        Assert.Null(memory.Recall("scope","new",current,trace,Hold("other")));
+        Assert.Null(memory.Recall("other","new",current,trace,Hold("a")));
+        Assert.Null(Try([double.NaN,0,0]));
+        Assert.Null(memory.Recall("scope","new",current,trace with {Values=[30]},Hold("a")));
+        Assert.True(memory.Learn(a with {Source="third",Pulse=Hold("c")}));
+        Assert.Null(Try(current));
+    }
+
+    [Fact]
     public void ReusesStoredEvidenceOnlyWithMatchingGaugeContextAndControls()
     {
         var memory=new PaceMemory();

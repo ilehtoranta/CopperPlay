@@ -9,6 +9,7 @@ public sealed class NearMiss
     readonly List<Indicator[]> readings=[];
     readonly InputSegment[] controls;
     public double? AvoidableFields {get;private set;}
+    public PaceFeedback Feedback {get;}=new();
     public string Section {get;}
     public PaceTrace? Gauge {get;private set;}
 

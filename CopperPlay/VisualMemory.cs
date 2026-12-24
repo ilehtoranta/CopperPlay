@@ -6,9 +6,18 @@ public sealed record TrackDelta(int Id,int Dx,int Dy);
 public sealed record Indicator(string Kind,int X,int Y,int Width,int Height,long Value,
     int Samples=1,int Changes=0,int Missing=0);
 public sealed record ObjectTrack(int Id,int Color,int X,int Y,int Width,int Height,int Area,
-    int Dx=0,int Dy=0,int Samples=1,int Missing=0);
+    int Dx=0,int Dy=0,int Samples=1,int Missing=0)
+{
+    public int? FirstColor {get;init;}
+    public int? PreviousColor {get;init;}
+    public ushort Shape {get;init;}
+    internal bool Continues(ObjectTrack prior)=>Id==prior.Id && Missing==0 &&
+        (Color==prior.Color || (FirstColor??Color)==(prior.FirstColor??prior.Color));
+}
 public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,int NextId)
 {
+    // A separate bounded reserve keeps established tracks across crowding.
+    public ObjectTrack[] Reserve {get;init;}=[];
     public static VisualMemory Empty { get; }=new([],[],1);
 
     public ControlPreview Compare(ControlPreview preview,VisualMemory actual,VisualMemory idle)
@@ -76,6 +85,16 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
         return Bars(image,width,height,false).Concat(Bars(image,width,height,true)).Take(16).ToArray();
     }
 
+    // Motion is stored in pixels per observation. Rescale the prediction
+    // when a rollout switches from input-length observations to dense ones.
+    public VisualMemory AtInterval(int prior,int next)
+    {
+        if(prior<=0 || next<=0 || prior==next) return this;
+        int Scale(int value)=>(int)Math.Round(value*(double)next/prior);
+        ObjectTrack Adjust(ObjectTrack o)=>o with {Dx=Scale(o.Dx),Dy=Scale(o.Dy)};
+        return this with {Objects=Objects.Select(Adjust).ToArray(),Reserve=Reserve.Select(Adjust).ToArray()};
+    }
+
     public VisualMemory Observe(int[] image,int width,IEnumerable<Indicator>? numbers=null,
         CameraMotion camera=default)
     {
@@ -97,28 +116,91 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
         }
         fields.AddRange(readings);
         var candidates=Components(image,width,height,fields);
+        for(int index=0;index<candidates.Count;index++)
+        {
+            var part=candidates[index];
+            int left=part.X-(part.Width-1)/2,top=part.Y-(part.Height-1)/2;
+            int bits=0;
+            for(int y=0;y<4;y++)
+            for(int x=0;x<4;x++)
+                if(image[(top+(2*y+1)*part.Height/8)*width+left+(2*x+1)*part.Width/8]==part.Color)
+                    bits|=1<<(4*y+x);
+            candidates[index]=part with {Shape=(ushort)bits};
+        }
+        return Associate(fields,candidates,camera);
+    }
+
+    private VisualMemory Associate(List<Indicator> fields,List<ObjectTrack> candidates,CameraMotion camera)
+    {
+        var prior=Objects.Concat(Reserve).ToArray();
         var result=new List<ObjectTrack>();
         int next=NextId;
-        // Mutual nearest matches only. Keep an unmatched prediction for
-        // two observations and never use a missing track as measured motion.
+        // Mutual nearest matches only. Missing predictions never count as observations.
         var pairs=new List<(int prior,int current,double cost)>();
-        for(int i=0;i<Objects.Length;i++)
+        for(int i=0;i<prior.Length;i++)
         for(int j=0;j<candidates.Count;j++)
         {
-            var a=Objects[i];var b=candidates[j];
-            if(a.Color!=b.Color || Math.Max(a.Area,b.Area)>3L*Math.Min(a.Area,b.Area)) continue;
+            var a=prior[i];var b=candidates[j];
+            bool change=a.Color!=b.Color;
+            bool resize=Math.Max(a.Area,b.Area)>3L*Math.Min(a.Area,b.Area);
+            if(a.Samples<2 && (resize || change && (a.Shape!=b.Shape || a.Width!=b.Width ||
+                a.Height!=b.Height || a.Area!=b.Area || a.Missing>0))) continue;
             double dx=b.X-(double)a.X-camera.X-a.Dx*(1d+a.Missing);
             double dy=b.Y-(double)a.Y-camera.Y-a.Dy*(1d+a.Missing);
             double distance=Math.Sqrt(dx*dx+dy*dy);
-            if(distance>Math.Max(12,Math.Max(a.Width,a.Height))*(1+a.Missing)) continue;
-            pairs.Add((i,j,distance+Math.Abs(a.Width-b.Width)+Math.Abs(a.Height-b.Height)));
+            int span=Math.Max(a.Width,a.Height);
+            if(distance>Math.Max(12,span)*Math.Min(2,1+a.Missing)) continue;
+            double cost=distance+Math.Abs(a.Width-b.Width)+Math.Abs(a.Height-b.Height);
+            if(change || resize || a.Missing>0)
+            {
+                double sx=(double)b.Width/a.Width,sy=(double)b.Height/a.Height;
+                double fill=(double)b.Area/a.Area/(sx*sy);
+                bool familiar=!change || b.Color==a.PreviousColor || b.Color==a.FirstColor;
+                double radius=Math.Clamp(span*.35,3,12)+Math.Min(a.Missing,3);
+                // A long thin component gives little latitude across its narrow
+                // axis. A previously unseen colour also needs convincing shape
+                // agreement, especially with legacy tracks lacking a mask.
+                if(Math.Abs(dx)>Math.Max(2,a.Width*.55) || Math.Abs(dy)>Math.Max(2,a.Height*.55)) continue;
+                if(!familiar)
+                {
+                    radius=Math.Min(4,radius);
+                    if(sx/sy is <.84 or >1.19 || fill is <.8 or >1.25) continue;
+                    if(Math.Min(a.Width,a.Height)*4<span &&
+                       (Math.Abs(dx)>1 || Math.Abs(dy)>1 || sx/sy is <.95 or >1.05)) continue;
+                }
+                if(distance>radius || sx is <.4 or >2.5 || sy is <.4 or >2.5 ||
+                   sx/sy is <.66 or >1.52 || fill is <.63 or >1.6 ||
+                   System.Numerics.BitOperations.PopCount((uint)(a.Shape^b.Shape))>(familiar?6:3)) continue;
+                // Penalize changes in proportions more than uniform growth.
+                cost=distance+4*Math.Abs(Math.Log(sx/sy))+2*Math.Abs(Math.Log(fill))+
+                    Math.Abs(Math.Log(sx*sy))+a.Missing+(change ? familiar?1:3 : 0);
+            }
+            pairs.Add((i,j,cost));
         }
+        // A paused animation can leave a predicted centre over its neighbour.
+        // Preserve a nearby same-colour continuation with stable geometry
+        // before considering a palette change on either side of the match.
+        var established=new HashSet<int>();
+        var claimed=new HashSet<int>();
+        foreach(var pair in pairs)
+        {
+            var a=prior[pair.prior];var b=candidates[pair.current];
+            if(a.Color!=b.Color || a.Missing!=0 ||
+               Math.Abs(a.Width-b.Width)>Math.Max(1,a.Width/8) ||
+               Math.Abs(a.Height-b.Height)>Math.Max(1,a.Height/8) ||
+               Math.Abs(a.Area-b.Area)>a.Area/4) continue;
+            if(pair.cost>6 && (Math.Abs(b.X-a.X-camera.X)>2 || Math.Abs(b.Y-a.Y-camera.Y)>2)) continue;
+            established.Add(pair.prior);
+            claimed.Add(pair.current);
+        }
+        pairs.RemoveAll(p=>prior[p.prior].Color!=candidates[p.current].Color &&
+            (established.Contains(p.prior) || claimed.Contains(p.current)));
         var used=new HashSet<int>();
         var byOld=pairs.ToLookup(p=>p.prior);
         var byNew=pairs.ToLookup(p=>p.current);
-        for(int i=0;i<Objects.Length;i++)
+        for(int i=0;i<prior.Length;i++)
         {
-            var old=Objects[i];
+            var old=prior[i];
             var match=byOld[i].OrderBy(p=>p.cost).FirstOrDefault();
             if(byOld[i].Any() && byOld[i].Count(p=>p.cost<=match.cost+1)==1 &&
                 !byNew[match.current].Any(p=>p.prior!=i && p.cost<=match.cost+1))
@@ -126,15 +208,21 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
                 var b=candidates[match.current];
                 used.Add(match.current);
                 result.Add(b with {Id=old.Id,Samples=old.Samples+1,
+                    FirstColor=old.FirstColor??old.Color,
+                    PreviousColor=old.Color==b.Color ? old.PreviousColor : old.Color,
                     Dx=(b.X-old.X-camera.X)/(old.Missing+1),Dy=(b.Y-old.Y-camera.Y)/(old.Missing+1)});
             }
-            else if(old.Missing<2)
+            else if(old.Missing<(old.Samples>=4 ? 6 : 2))
                 result.Add(old with {Missing=old.Missing+1,X=old.X+camera.X,Y=old.Y+camera.Y});
         }
         for(int i=0;i<candidates.Count;i++)
             if(!used.Contains(i) && !byNew[i].Any()) result.Add(candidates[i] with {Id=next++});
+        var ordered=result.OrderBy(t=>t.Missing).ThenByDescending(t=>t.Samples).ToArray();
         return new(fields.OrderBy(f=>f.Missing).ThenByDescending(f=>f.Samples).Take(32).ToArray(),
-            result.OrderBy(t=>t.Missing).ThenByDescending(t=>t.Samples).Take(32).ToArray(),next);
+            ordered.Take(32).ToArray(),next)
+        {
+            Reserve=ordered.Skip(32).Where(t=>t.Samples>=2).Take(32).ToArray()
+        };
     }
 
     public static bool SameField(Indicator a,Indicator b)=>a.Kind==b.Kind &&

@@ -23,12 +23,28 @@ If that excess is still growing, it starts its own forecast. Ambiguous
 overshoot earns no extra credit. `Advances` names each advancing counter
 once per observation, even if two actions earned separate credits.
 
+After three attributed increases on one branch, a jump larger than eight
+times that counter's largest accepted gain goes into `UnverifiedCounters`.
+It earns no credit and cannot set the scale for later gains. Two matching
+samples can establish a new baseline for ordinary increments. Returning to
+the previous range preserves the earned total without awarding the correction.
+This filter can miss early misreads and withhold a genuine large bonus.
+It does not infer a corrected screen value.
+
 ColdPlaces uses the semantic place probe's pooled colour descriptor and
-clipped distance, comparing up to six views on the current ancestry. It
-counts newly reached areas only after input-dependent camera displacement
-survives follow-up. Place coverage affects exploration, never victory.
-This conservative estimate misses traversal on a stationary camera and
-can drift across cuts. It does not import a demonstrated route or inputs.
+compares textured patches when unique features are scarce. Sparse landmarks
+help recognize a return to the origin or a previously observed view on the
+same branch. Position uses thousandths of the viewport along each axis.
+`Territory` counts newly visited areas. `Retained` estimates how much
+input-dependent displacement remains along the dominant axis. `Frontier`
+stores the greatest retained distance on the path. Passive motion can reveal
+a setback but cannot increase the distance credited to the player. The
+planner can favor a rewind point that still holds ground after later actions
+lose it. A periodic curiosity pass keeps alternatives open.
+
+These are exploration signals. They cannot establish victory, infer the
+correct destination, or measure traversal on a stationary camera. Repeated
+views, camera cuts and parallax can make location estimates ambiguous.
 
 Promising edges extend the priority bonus for three to twelve decisions
 depending on progress and territory. Explicit depth, field and transition
@@ -95,13 +111,15 @@ Repeated milestones with identical wording earn credit once per path. Preserve
 the observation windows or the outcome model for continuity across sessions.
 
 ColdSearch selects the best eligible route by victory, distinct milestones,
-confirmed return, progress frequency and finally shorter elapsed time. Each
-counter needs at least two isolated gains on the same path. Its return sums
+combined reward and retained displacement, progress frequency, the number
+of stable reward counters at the endpoint and finally shorter elapsed time.
+Each counter needs at least two isolated gains on the same path. Its return sums
 attributable increases above the previous high, excluding starting values and
 passive drift. Each delayed credit is capped at its own forecast.
 Each return is divided by the best eligible return for that counter before
 summing across counters. New maxima can therefore change the ranking of
-earlier routes. Exploration still uses the original frequency signal. Archived
-observations without reward amounts retain their original progress ranking.
+earlier routes. Retained displacement contributes less than one normalized
+counter, with no ranking bonus below five percent of the viewport. Older
+observations without spatial evidence default to zero retained distance.
 
 The desktop play loop is unaffected.

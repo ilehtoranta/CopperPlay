@@ -6,6 +6,9 @@ public sealed record ColdEvidence(string State, double Progress = 0, string? Fai
     bool SuspectedStall = false, string? Concern = null)
 {
     public int Territory { get; init; }
+    public int Retained { get; init; }
+    public int Frontier { get; init; }
+    public int StableCounters { get; init; }
     public int Milestones { get; init; }
     public IReadOnlyDictionary<string,decimal> Rewards { get; init; } = new Dictionary<string,decimal>();
     public bool Promising { get; init; }
@@ -48,6 +51,8 @@ public sealed class ColdSearch<T>
     {
         if(id!=observations.Count || id>=tree.Positions.Count || string.IsNullOrWhiteSpace(evidence.State)
             || evidence.Milestones<0 || evidence.Rewards.Any(r=>r.Value<=0)
+            || evidence.Retained<0 || evidence.Frontier<evidence.Retained
+            || evidence.StableCounters<0 || evidence.StableCounters>evidence.Rewards.Count
             || !double.IsFinite(evidence.Progress) || ((evidence.Failure!=null || evidence.SuspectedStall) && evidence.Goal))
             throw new ArgumentException("Expected one consistent observation per new position.");
         var node=tree.Positions[id];
@@ -97,12 +102,16 @@ public sealed class ColdSearch<T>
         Consider(id);
     }
 
+    // Displacement is in thousandths of a viewport. Ignore small jitter and
+    // bound its influence to less than one fully supported counter.
+    private static decimal Spatial(int distance) => distance<50 ? 0 : distance/(250m+distance);
+
     // Compare each counter in its own units. Frequency resolves equal returns.
-    private (bool Goal,int Milestones,decimal Return,double Progress,long Time) Rank(int id)
+    private (bool Goal,int Milestones,decimal Return,double Progress,int Stable,long Time) Rank(int id)
     {
         var e=observations[id];
         decimal reward=e.Rewards.Sum(r=>r.Value/maxima[r.Key]);
-        return (e.Goal,e.Milestones,reward,e.Progress,-(long)tree.Positions[id].Time);
+        return (e.Goal,e.Milestones,reward+Spatial(e.Retained),e.Progress,e.StableCounters,-(long)tree.Positions[id].Time);
     }
 
     private void Consider(int id)
@@ -115,7 +124,7 @@ public sealed class ColdSearch<T>
                 changed=true;
             }
         // A new scale can change the relative ranking of two older routes.
-        if(changed && maxima.Count>1)
+        if(changed)
             Best=Enumerable.Range(0,id+1).Where(i=>!Terminal(i) && !observations[i].SuspectedStall).MaxBy(Rank);
         else if(Rank(id).CompareTo(Rank(Best))>0) Best=id;
     }
@@ -140,7 +149,8 @@ public sealed class ColdSearch<T>
         return new(node.Result.Pictures[^1],reading.Progress,failure,reading.Kind==OutcomeKind.Victory,
             suspect || stalled,suspect ? "possible death" : null)
             {Territory=reading.Territory,Promising=reading.Promising,
-                Milestones=reading.Milestones,Rewards=reading.Rewards};
+                Milestones=reading.Milestones,Rewards=reading.Rewards,
+                Retained=reading.Retained,Frontier=reading.Frontier,StableCounters=reading.StableCounters};
     }
 
     // A matched omission filters passive animations and ticking clocks. Count distinct
@@ -166,6 +176,9 @@ public sealed class ColdSearch<T>
         {
             var e=observations[i];
             double score=.6*e.Progress+.4*peaks[i];
+            // Prefer a restorable position near the frontier over its descendants
+            // after a setback. Keep the independent curiosity pass.
+            score+=2*(double)(Spatial(e.Retained)-Spatial(e.Frontier-e.Retained));
             double curiosity=1.0/seen[e.State]+1.0/(1+visits[i]);
             double extension=0;
             // Spend a bounded extra horizon after evidence. Decay the bonus on
@@ -187,7 +200,7 @@ public sealed class ColdSearch<T>
             while(i>0 && count<6)
             {
                 int parent=tree.Positions[i].Parent;
-                if(peaks[i]>peaks[parent]) break;
+                if(peaks[i]>peaks[parent] || observations[i].Frontier>observations[parent].Frontier) break;
                 count++;
                 i=parent;
             }

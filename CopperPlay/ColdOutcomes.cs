@@ -16,6 +16,10 @@ public sealed record OutcomeReading(OutcomeKind Kind, string Reason, double Prog
     public RewardCredit[] Credits { get; init; } = [];
     public IReadOnlyDictionary<string,decimal> Rewards { get; init; } = new Dictionary<string,decimal>();
     public int Territory { get; init; }
+    public int Retained { get; init; }
+    public int Frontier { get; init; }
+    public string[] UnverifiedCounters { get; init; } = [];
+    public int StableCounters { get; init; }
     public bool Promising { get; init; }
 }
 
@@ -24,13 +28,18 @@ public sealed class ColdOutcomes
 {
     private const int ForecastEdges=3;
     private sealed record Forecast(int Action,long End,long Target,int Remaining);
-    private sealed record Track(long High, int Advances, decimal Earned=0, Forecast? Pending=null)
+    private sealed record Track(long High, int Advances, decimal Earned=0, Forecast? Pending=null,
+        decimal Largest=0, decimal? ReliableHigh=null)
     {
+        // A persistent OCR substitution can survive both samples. Once a scale
+        // exists, isolate discontinuities from both the total and its scale.
+        public bool Outlier(decimal delta) => Advances>=3 && delta>8*Largest;
+
         public Track Credit(string key,int action,long baseline,long confirmed,List<RewardCredit> credits)
         {
             decimal amount=(decimal)confirmed-Math.Max(High,baseline);
             credits.Add(new(key,action,amount));
-            return new(confirmed,Advances+1,Earned+amount);
+            return new(confirmed,Advances+1,Earned+amount,null,Math.Max(Largest,amount),ReliableHigh+amount);
         }
     }
     private readonly Dictionary<int,ColdPlace?> places = new() { [0]=null };
@@ -81,6 +90,7 @@ public sealed class ColdOutcomes
         if(kind!=OutcomeKind.Conflict && Stable(before,before)==kind) kind=OutcomeKind.Unknown;
         var gains=new List<string>();
         var credits=new List<RewardCredit>();
+        var unverified=new List<string>();
         bool promising=false;
         bool loss=false;
         foreach(var (key,start) in before.Counters)
@@ -90,6 +100,24 @@ public sealed class ColdOutcomes
                 controls.All(c=>c.Counters.TryGetValue(key,out long passive) && passive==baseline);
             bool isolated=HeldAt(start);
             var old=path.Tracks.GetValueOrDefault(key,new Track(start,0));
+            if(old.ReliableHigh is decimal reliable && value<old.High &&
+                value>=reliable && !old.Outlier(value-reliable))
+            {
+                // Back on the original scale. Do not earn anything for the
+                // correction or discard progress from before the bad reading.
+                path.Tracks[key]=old with { High=value,ReliableHigh=null,Pending=null };
+                continue;
+            }
+            if(old.Outlier((decimal)value-old.High) || old.Outlier((decimal)after-Math.Max(old.High,value)))
+            {
+                unverified.Add(key);
+                // Never rebase on a forecast or a one-frame spike. If the new
+                // baseline persists, subsequent ordinary deltas remain usable.
+                path.Tracks[key]=value==after && old.Outlier((decimal)value-old.High)
+                    ? old with { High=value,ReliableHigh=old.ReliableHigh??old.High,Pending=null }
+                    : old with { Pending=null };
+                continue;
+            }
             if(old.Pending is {} pending)
             {
                 path.Tracks[key]=old=old with { Pending=null };
@@ -157,6 +185,14 @@ public sealed class ColdOutcomes
         {
             Milestones=path.Milestones.Count,
             Credits=credits.ToArray(),
+            UnverifiedCounters=unverified.ToArray(),
+            // Only compare like-for-like endpoints. A recovered reading supports
+            // the route, but the unobserved interval earns no new reward.
+            StableCounters=path.Tracks.Count(t=>t.Value.Advances>=2 && t.Value.ReliableHigh==null &&
+                t.Value.Pending==null && before.Counters.ContainsKey(t.Key) &&
+                end.Counters.TryGetValue(t.Key,out long current) && current==t.Value.High &&
+                later.Counters.TryGetValue(t.Key,out long followUp) && followUp==current),
+            Retained=place?.Retained??0,Frontier=place?.Frontier??0,
             Rewards=path.Tracks.Where(t=>t.Value.Advances>=2).ToDictionary(t=>t.Key,t=>t.Value.Earned)
         };
         if(kind is OutcomeKind.Death or OutcomeKind.Defeat or OutcomeKind.Victory)
@@ -168,6 +204,7 @@ public sealed class ColdOutcomes
         return WithRewards(new(advance ? OutcomeKind.Progress : OutcomeKind.Unknown,
             milestone ? "persistent milestone" : advance ? "repeated counter gains versus omission" :
             promising ? "counter candidate" : "no confirmed advance",score,gains.ToArray(),shared)
-            { Territory=area,Promising=promising || area>(places[parent]?.Covered??0) });
+            { Territory=area,Promising=promising || area>(places[parent]?.Covered??0) ||
+                (place?.Frontier??0)>(places[parent]?.Frontier??0) });
     }
 }

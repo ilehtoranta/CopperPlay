@@ -46,6 +46,7 @@ public static class ExtendedSearch
             controlsSeen.Add(control);
             if(extra==limit && controlsSeen.All(c=>c.Active)) surviving=reference;
             int first=trials.Count;
+            List<byte[]?> finishes=[];
             if(parents.Length==0)
             {
                 // Replace a contiguous region by a different control policy,
@@ -78,6 +79,22 @@ public static class ExtendedSearch
             // Novelty can earn another simulation, never a winning score.
             var wave=Enumerable.Range(first,trials.Count-first).ToArray();
             if(wave.Length==0) break;
+            // A moving transition can obscure a stopped run. Only use an
+            // exact convergent endpoint from an independently classified
+            // failure at this horizon. Never propagate inferred labels.
+            var stopped=wave.Where(i=>trials[i].Evidence is
+                {State:ContinuationState.LikelyFailure}).ToArray();
+            foreach(int i in wave)
+            {
+                if(trials[i].Evidence is not {State:ContinuationState.Unknown,Responses:0,LiveIndicators:0} e ||
+                   finishes[i-first] is not {} image || trials[i].Progress.DistanceGain!=null ||
+                   !stopped.Any(j=>finishes[j-first] is {} other && image.AsSpan().SequenceEqual(other))) continue;
+                trials[i]=trials[i] with {Evidence=e with {State=ContinuationState.LikelyFailure,Converged=true},
+                    Accepted=false};
+            }
+            if(extra==limit)
+                winner=wave.Select(i=>trials[i]).Where(t=>t.Accepted)
+                    .MaxBy(t=>t.Progress.DistanceGain??t.Progress.LeadFields);
             int best=wave.OrderByDescending(i=>trials[i].Accepted)
                 .ThenByDescending(i=>trials[i].Evidence?.Active)
                 .ThenByDescending(i=>trials[i].Evidence?.State==ContinuationState.Advancing)
@@ -111,10 +128,9 @@ public static class ExtendedSearch
                     .Sum(i=>plan[i].Fields);
                 double novelty=baseline.Zip(after,(a,b)=>Journey.Error(a.Picture,b.Picture)).Average();
                 var trial=new ExtendedTrial(candidate,parent,extra,changed,progress,double.IsFinite(novelty)?novelty:0,accepted) {Evidence=evidence};
+                finishes.Add(evidence.Motion>0 || evidence.State==ContinuationState.LikelyFailure ? after[^1].View : null);
                 trials.Add(trial);
-                if(accepted && extra==limit && (winner==null ||
-                    (progress.DistanceGain??progress.LeadFields)>(winner.Progress.DistanceGain??winner.Progress.LeadFields)))
-                    winner=trial;
+
             }
         }
         return new(trials.ToArray(),winner) {ReferenceEvidence=controlsSeen.ToArray(),SurvivingReference=surviving};

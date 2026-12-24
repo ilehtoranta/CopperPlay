@@ -7,6 +7,7 @@ public enum ContinuationState { Unknown, LikelyFailure, Playing, Advancing }
 public sealed record ContinuationEvidence(ContinuationState State,int Responses,int Motion,
     int LiveIndicators,long? CounterGain=null)
 {
+    public bool Converged {get;init;}
     public Indicator? Counter {get;init;}
     public bool Active=>State is ContinuationState.Playing or ContinuationState.Advancing;
 

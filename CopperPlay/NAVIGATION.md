@@ -1056,3 +1056,27 @@ An explicit goal distance takes precedence. ReferenceEvidence reports
 both controls. SurvivingReference returns the extended original plan when
 it stays active at both horizons. The host still applies the existing
 prefix checks and does not automatically play or save an experimental tail.
+
+An unresponsive, moving endpoint with no live indicator may also be
+classified as a likely failure if its final encoded view exactly matches
+one independently classified failed peer from the same wave. Inferred
+labels never propagate. This comparison excludes direct distance scoring.
+
+### Learning a checkpoint continuation
+
+CrossingLearning.Learn examines the surviving reference and extended
+branches with a matching active parent. The adapter supplies a fresh replay
+from the same practice state for each verification pass. The English bitmap
+OCR must show a new whole checkpoint announcement twice within four sample
+intervals. Three samples around the original endpoint must be clear before
+the event and four consecutive clear samples must follow the announcement.
+The host currently samples every ten fields. Identical event timing, all
+hold outcomes and the frame digest at confirmation must agree on two passes.
+
+The learned sequence ends at confirmation, splitting the last hold so
+the announcement remains visible. In CopperScreen, a verified stretch takes
+priority over partial attempts in the same objective scope and prerequisite
+route. It remains subject to history, input, field budget and frame checks.
+The generic detector does not know the checkpoint number or declare the
+user's entire objective complete. Icon-only checkpoints, unsupported
+languages and very brief announcements may go undetected.

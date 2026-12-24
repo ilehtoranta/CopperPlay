@@ -8,6 +8,7 @@ public sealed record AdjustmentLesson(AdjustmentContext Context,double Gain,doub
 {
     // Zero retains the earlier short-window interpretation of Exit.
     public int RemainingFields {get;init;}
+    public int? ProgressVote {get;init;}
     public bool LostRoute {get;init;}
 }
 
@@ -20,7 +21,7 @@ public sealed class AdjustmentMemory
         {Context:{Section.Length:>0 and <=128,Controls.Length:>0 and <=2048,
          Offset:>=-15360 and <=15360 and not 0,Shift:>=-120 and <=120,Duration:>=2 and <=240,
          Level:>=0 and <=1,Trend:>=-1 and <=1,Scene.Length:>0 and <=64,Motion.Length:>0 and <=64} c,
-         RemainingFields:>=0 and <=15360,Gain:>=-1 and <=1,Exit:>=-1 and <=1,Separation:>=0 and <=1} &&
+         ProgressVote:null or -1 or 0 or 1,RemainingFields:>=0 and <=15360,Gain:>=-1 and <=1,Exit:>=-1 and <=1,Separation:>=0 and <=1} &&
         c.Scene.Length==c.Motion.Length && c.Scene.All(double.IsFinite) && c.Motion.All(double.IsFinite);
 
     public bool Valid()=>Lessons is {Count:<=Limit} && Lessons.All(Valid);

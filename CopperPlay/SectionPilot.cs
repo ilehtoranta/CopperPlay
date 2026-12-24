@@ -102,7 +102,7 @@ public sealed class SectionPilot
             if(learning.SectionWide)
             {
                 var suffix=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(plan[index..]);
-                controls+="|"+Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(suffix));
+                controls+=(baseline[0].View!=null || baseline[0].GoalDistance!=null ? "|route1|" : "|")+Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(suffix));
             }
             var scene=images[nominal];
             var context=new AdjustmentContext(learning.Section,controls,offset,shift,

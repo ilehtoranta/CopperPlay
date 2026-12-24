@@ -6,6 +6,7 @@ internal static class SectionCredit
 {
     internal static int Vote(AdjustmentLesson lesson)
     {
+        if(lesson.ProgressVote is int vote) return vote;
         double margin=Math.Max(.002,1.0/lesson.RemainingFields);
         if(lesson.LostRoute || lesson.Gain<=-margin || lesson.Exit<=-2*margin) return -1;
         return lesson.Gain>=margin && lesson.Exit>=0 && lesson.Separation<=.045 ? 1 : 0;
@@ -45,7 +46,11 @@ internal static class SectionCredit
         if(covered<.8*remaining || lateCovered<.75*(end-split) || prior==null) return null;
         double distance=Journey.Error(before[^1].Picture,after[^1].Picture);
         if(!(distance<=1)) return null;
+        var progress=RouteProgress.Measure(before,after,times,start);
+        bool lost=wasOnRoute && !onRoute;
+        int? vote=progress==null ? null : lost ? -1 : !onRoute || !progress.Aligned ? 0 :
+            progress.Advances ? 1 : progress.DistanceGain<0 || progress.LeadFields<0 ? -1 : 0;
         return new(context,area/covered,late/lateCovered,distance)
-            {RemainingFields=remaining,LostRoute=wasOnRoute && !onRoute};
+            {RemainingFields=remaining,LostRoute=lost,ProgressVote=vote};
     }
 }

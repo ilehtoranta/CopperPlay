@@ -1,6 +1,12 @@
 namespace CopperPlay;
 
-public sealed record PaceObservation(double[] Picture,Indicator[] Bars);
+public sealed record PaceObservation(double[] Picture,Indicator[] Bars)
+{
+    public byte[]? View {get;init;}
+    // Same deadline on a private replay with only the final controls changed.
+    public byte[]? AlternateView {get;init;}
+    public double? GoalDistance {get;init;}
+}
 
 // Practice only. A faster approach to the same sequence of landmarks
 // makes a control worth testing. It never labels a failed episode a win.

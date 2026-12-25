@@ -156,6 +156,7 @@ public static partial class ObjectAttribution
             .Where(c=>c.ContactField>=5)
             .OrderByDescending(c=>repeat.Any(d=>c.FirstId==d.FirstId && c.SecondId==d.SecondId &&
                 c.LeftContact==d.LeftContact))
+            .ThenBy(c=>c.Reason=="different release")
             .ThenBy(c=>c.ContactField).ThenBy(c=>c.FirstId).ThenBy(c=>c.SecondId).FirstOrDefault();
     }
 
@@ -163,6 +164,28 @@ public static partial class ObjectAttribution
     // the predicted encounter. Use a second intervention window for replication.
     static InputSegment[][] Windows(PlaceEffect effect,UnresolvedContact focus,int horizon)
     {
+        // For exploratory contacts begin the contrast immediately. A
+        // short swap ending at impact can be invisible to buffered input.
+        // Compensate later while keeping both arms equally exposed.
+        if(focus.Reason is "unobserved alternative" or "different release" or "different proximity")
+        {
+            int width=Math.Min(Math.Min(InputMacro.MaxDuration,(horizon-1)/2),
+                Math.Max(effect.First.Fields,focus.ContactField));
+            InputSegment[] Pulse(int fields,bool reverse)
+            {
+                List<InputSegment> segments=[
+                    (reverse ? effect.Second : effect.First) with {Fields=fields},
+                    (reverse ? effect.First : effect.Second) with {Fields=fields}];
+                // Do not replay an existing short or long ordering verbatim.
+                int pause=fields==effect.First.Fields || 2*fields==effect.First.Fields ? 1 : 0;
+                if(pause!=0) segments.Insert(1,new([],pause,0,0));
+                for(int left=horizon-2*fields-pause;left>0;left-=InputMacro.MaxDuration)
+                    segments.Add(new([],Math.Min(left,InputMacro.MaxDuration),0,0));
+                return segments.ToArray();
+            }
+            int shortPulse=Math.Max(1,width*2/3);
+            return [Pulse(shortPulse,false),Pulse(shortPulse,true),Pulse(width,false),Pulse(width,true)];
+        }
         int end=focus.ContactField;
         var lead=focus.LeftContact ? effect.First : effect.Second;
         var other=focus.LeftContact ? effect.Second : effect.First;

@@ -36,7 +36,9 @@ public sealed class ContrastDiagnostics
     internal List<UnresolvedContact> LayerContacts {get;}=[];
     // A newly resolved responder can still touch several objects. Retain
     // the original pair order for designing and replaying isolation tests.
-    internal IEnumerable<UnresolvedContact> Hypotheses=>Unresolved.Concat(LayerContacts);
+    internal IEnumerable<UnresolvedContact> Hypotheses=>Unresolved.Concat(LayerContacts).Concat(ProbeCandidates);
+    internal List<UnresolvedContact> ProbeCandidates {get;}=[];
+    public IReadOnlyList<UnresolvedContact> ExploratoryContacts=>ProbeCandidates;
     public int ExtendedClearance {get;internal set;}
     public int ResponseFromApproach {get;internal set;}
     public int MissingBypassMeasurement {get;internal set;}
@@ -550,6 +552,9 @@ public static partial class ObjectAttribution
             Original=original.Select(Candidate).ToArray(),
             Reordered=reordered.Select(Candidate).ToArray()
         };
+        if(!targeted && exposure.Supported && original.Count==0 && reordered.Count==0 &&
+           primary.Unresolved.Count==0 && primary.OnsetField>0 && repeat.OnsetField>0)
+            DiscoverProbes(trial,tracks,bodies,primary,repeat);
         bool Grouped(int id)=>bodies.Any(o=>o.Root.Id==id && o.Members.Length>1);
         bool compound=!original.Concat(reordered).Any(c=>Grouped(c.Target.Id) || Grouped(c.Responder.Id)) &&
             Consolidate(original,reordered,tracks,trial.Times,primary.Structure,repeat.Structure);

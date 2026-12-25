@@ -136,6 +136,56 @@ public sealed class ObjectAttributionTests
         return trial;
     }
 
+    [Theory]
+    [InlineData(false,false)]
+    [InlineData(true,false)]
+    [InlineData(false,true)]
+    public void MissingAtImpactCanRequestButNeverConfirmAContact(bool lostRepeat,bool blindProbe)
+    {
+        var data=Trial();
+        int calls=0;
+        var trial=ObjectAttribution.Experiment(Place,data.Origin,(plan,times)=>
+        {
+            int path=calls++;
+            if(path<4)
+            {
+                var samples=data.Paths[path%2].ToArray();
+                if(path%2==1)
+                    for(int i=2;i<samples.Length;i++)
+                        samples[i]=samples[i] with {Objects=samples[i].Objects[1..]};
+                if(path==2 && lostRepeat)
+                    for(int i=2;i<samples.Length;i++)
+                        samples[i]=samples[i] with {Objects=samples[i].Objects[1..]};
+                return samples;
+            }
+            Assert.Equal(times[^1],plan.Sum(s=>s.Fields));
+            if(path<8) Assert.Equal(plan.Where(s=>s.Held.Contains("a")).Sum(s=>s.Fields),
+                plan.Where(s=>s.Held.Contains("b")).Sum(s=>s.Fields));
+            bool approach=plan[0].Held.Contains("a");
+            return times.Select(t=>
+            {
+                var objects=data.Origin.ToArray();
+                if(approach && t>=(plan[0].Fields==12 ? 8 : 6)) objects[0]=objects[0] with {X=32};
+                if(!approach && blindProbe && t>=6) objects=objects[1..];
+                return new EncounterSample(objects,[.1],approach && t>=10 ? .7 : .5);
+            }).ToArray();
+        });
+        var baseline=ObjectAttribution.Assess(trial with {FollowUp=null},Place);
+        Assert.Null(baseline.Cause);
+        if(lostRepeat)
+        {
+            Assert.Null(trial.FollowUp);
+            Assert.Empty(baseline.PrimaryEvidence!.ExploratoryContacts);
+            return;
+        }
+        Assert.Single(baseline.PrimaryEvidence!.ExploratoryContacts);
+        var run=Assert.IsType<ContactExperiment>(trial.FollowUp);
+        Assert.Empty(run.Plans[2][1].Held);
+        var decision=ObjectAttribution.Assess(trial,Place);
+        if(blindProbe) Assert.Null(decision.Cause);
+        else Assert.Equal(2,decision.Cause!.Target.Id);
+    }
+
     [Fact]
     public void IsolatesOriginallyUnmeasuredBypassUsingTwoMatchedWindows()
     {

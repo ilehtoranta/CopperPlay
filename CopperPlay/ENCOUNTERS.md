@@ -186,6 +186,15 @@ A newly recovered measurement following a blind interval starts with zero
 velocity. No intervening positions are generated, and the normal gap checks
 still apply to contact and clearance.
 
+For a moving object absent for 7 to 24 samples, dense analysis can
+recover an unassigned run after its last measurement. Three consecutive
+original observations establish a velocity in display coordinates per
+field. At least three consecutive raw detections must agree in shape,
+colour, direction and timing. Nearby alternatives, already assigned
+components and overlapping claims block recovery. This test assumes
+approximately uniform motion. The first returning observation starts
+with zero velocity and the entire blind interval stays empty.
+
 LostTrack is a count of pairs. One missing region can interrupt many
 comparisons. GapExpired counts gaps exceeding 24 samples or still open
 after six missed samples at the first gauge split. MissingAtOnset

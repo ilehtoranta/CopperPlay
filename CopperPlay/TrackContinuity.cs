@@ -151,5 +151,6 @@ public static partial class TrackContinuity
         }
         ContinueMotion(path,detections,times);
         ResolveOcclusions(path,detections,times,original);
+        RecoverMoving(path,detections,times,original);
     }
 }

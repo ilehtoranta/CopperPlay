@@ -126,4 +126,45 @@ public sealed class SegmentationTests
             Assert.True(Assert.Single(parts,o=>o.Color==7).RecoveryOnly);
         });
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GrowingStripDoesNotJumpToADisjointFragment(bool vertical)
+    {
+        int[] Image(int span,bool rival)
+        {
+            int[] pixels=new int[192*192];
+            void Draw(int left,int length)
+            {
+                for(int u=left;u<left+length;u++)
+                for(int v=70;v<74;v++) pixels[vertical ? u*192+v : v*192+u]=7;
+            }
+            Draw(155-span,span);
+            if(rival) Draw(48,30);
+            return pixels;
+        }
+
+        var view=VisualMemory.Empty;
+        foreach(int span in new[]{57,59,61}) view=view.Observe(Image(span,false),192);
+        var id=Assert.Single(view.Objects).Id;
+        List<ObjectTrack[]> detections=[];
+        List<EncounterSample> samples=[];
+        foreach(int span in new[]{63,65,67,69,71})
+        {
+            var image=Image(span,span>65);
+            var live=view.Observe(image,192);
+            view=view.ObserveWithDetections(image,192,detections.Add);
+            Assert.Equal(live.Objects,view.Objects);
+            samples.Add(new(view.Objects,[],.5));
+        }
+        var path=samples.ToArray();
+        TrackContinuity.Extend(path,detections,[2,4,6,8,10]);
+        for(int i=2;i<path.Length;i++)
+        {
+            Assert.DoesNotContain(path[i].Objects,t=>t.Id==id && t.Missing==0);
+            var recovered=Assert.Single(path[i].Additional,t=>t.Id==id);
+            Assert.Equal(63+2*i,vertical ? recovered.Height : recovered.Width);
+        }
+    }
 }

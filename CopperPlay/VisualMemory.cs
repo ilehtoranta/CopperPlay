@@ -221,6 +221,19 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
                 continue;
             }
             if(distance>Math.Max(12,span)*Math.Min(2,1+a.Missing)) continue;
+            // A strip that grows past the foreground cutoff can leave a
+            // much shorter same-colour fragment as its only candidate.
+            // Its long axis gives a large search radius. A contraction
+            // must still overlap the predicted or paused footprint.
+            if(!change && a.Missing==0 && a.Samples>=2 && span>4*Math.Min(a.Width,a.Height))
+            {
+                bool horizontal=a.Width>a.Height;
+                int length=horizontal ? b.Width : b.Height;
+                double predicted=horizontal ? dx : dy;
+                double paused=predicted+(horizontal ? a.Dx : a.Dy);
+                if(length<span*.65 && 2*Math.Min(Math.Abs(predicted),Math.Abs(paused))>=span+length)
+                    continue;
+            }
             double cost=distance+Math.Abs(a.Width-b.Width)+Math.Abs(a.Height-b.Height);
             if(change || resize || a.Missing>0)
             {

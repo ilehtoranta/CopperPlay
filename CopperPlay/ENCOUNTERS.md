@@ -186,13 +186,24 @@ A newly recovered measurement following a blind interval starts with zero
 velocity. No intervening positions are generated, and the normal gap checks
 still apply to contact and clearance.
 
+Foreground size filtering can leave a distant same-colour fragment as
+the only ordinary candidate when a long strip grows. A sharp contraction
+must overlap either the predicted or the camera-adjusted stationary span
+on the long axis. This prevents a disjoint fragment from claiming the
+identity before dense recovery can inspect the larger segment.
+
 For a moving object absent for 7 to 24 samples, dense analysis can
 recover an unassigned run after its last measurement. Three consecutive
 original observations establish a velocity in display coordinates per
 field. At least three consecutive raw detections must agree in shape,
 colour, direction and timing. Nearby alternatives, already assigned
 components and overlapping claims block recovery. This test assumes
-approximately uniform motion. The first returning observation starts
+approximately uniform motion. Total displacement during the visible
+return must agree with the incoming velocity within two pixels per
+axis. Test gaps made by removing a known track and leaving its return
+unassigned bypass the foreground ownership check. Measure those cases
+separately from natural losses, which may have no visible return or
+may already have another active owner. The first returning observation starts
 with zero velocity and the entire blind interval stays empty.
 
 LostTrack is a count of pairs. One missing region can interrupt many

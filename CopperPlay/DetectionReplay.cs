@@ -37,8 +37,8 @@ public sealed record DetectionReplay(VisualMemory View,int Interval,ObjectTrack[
                 var parts=frames[i];
                 int ordinary=Array.FindIndex(parts,o=>o.RecoveryOnly);
                 if(ordinary<0) ordinary=parts.Length;
-                if(duration<=0 || ordinary>192 || parts.Length-ordinary>48 ||
-                    parts.Count(o=>o.Detached)>16 || parts.Count(o=>o.RecoveryOnly && !o.Detached)>32 ||
+                if(duration<=0 || ordinary>192 || parts.Length-ordinary>64 ||
+                    parts.Count(o=>o.Detached)>16 || parts.Count(o=>o.RecoveryOnly && !o.Detached)>48 ||
                     parts.Any(o=>o.Detached && !o.RecoveryOnly) ||
                     parts.Skip(ordinary).Any(o=>!o.RecoveryOnly) || parts.Any(o=>o.Id!=0 || o.Missing!=0 ||
                     o.Samples!=1 || o.Width<=0 || o.Height<=0 || o.Area<=0))

@@ -301,7 +301,7 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
         (a.Kind=="number" ? Math.Min(Math.Abs((long)a.X-b.X),Math.Abs((long)a.X+a.Width-b.X-b.Width))<=2 :
         a.X==b.X && a.Width==b.Width);
 
-    private static List<ObjectTrack> Components(int[] image,int w,int h,List<Indicator> fields,int limit)
+    private List<ObjectTrack> Components(int[] image,int w,int h,List<Indicator> fields,int limit)
     {
         var seen=new bool[image.Length];
         var queue=new Queue<int>();
@@ -336,8 +336,25 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
         {
             // Reserve spare capture slots for edge-on strips. Never evict
             // a two-dimensional component or change foreground detection.
-            selected.AddRange(details.OrderBy(p=>p.Width==1 || p.Height==1)
-                .ThenByDescending(p=>p.Area).Take(32).OrderByDescending(p=>p.Area));
+            var ranked=details.OrderBy(p=>p.Width==1 || p.Height==1)
+                .ThenByDescending(p=>p.Area).ToArray();
+            var retained=ranked.Take(32);
+            if(ranked.Length>32 || parts.Count>limit)
+            {
+                // In clutter, area alone can suppress every measurement of
+                // a shrinking object. Keep nearby alternatives for matching,
+                // without assigning a track or removing competing regions.
+                var anchors=Objects.Concat(Reserve).Where(o=>o.Samples>=3 && o.Missing<=1)
+                    .ToLookup(o=>o.Color);
+                bool Nearby(ObjectTrack p)=>anchors[p.Color].Any(o=>
+                    p.Area*4L>=o.Area && p.Area<=o.Area*3L &&
+                    Math.Abs(p.X-o.X)<=Math.Clamp(o.Width/2,8,32)+Math.Min(16,Math.Abs((long)o.Dx)) &&
+                    Math.Abs(p.Y-o.Y)<=Math.Clamp(o.Height/2,8,32)+Math.Min(16,Math.Abs((long)o.Dy)));
+                var overflow=ranked.Skip(32).Concat(parts.OrderByDescending(p=>p.Area).Skip(limit))
+                    .Where(Nearby).OrderByDescending(p=>p.Area).Take(16);
+                retained=retained.Concat(overflow.Select(p=>p with {RecoveryOnly=true}));
+            }
+            selected.AddRange(retained.OrderByDescending(p=>p.Area));
         }
         return selected;
     }

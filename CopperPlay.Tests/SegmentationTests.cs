@@ -111,4 +111,19 @@ public sealed class SegmentationTests
             Assert.Equal((id,36),(part.Id,part.Area));
         }
     }
+
+    [Fact]
+    public void ClutterCannotCrowdOutNearbyRecoveryMeasurements()
+    {
+        var view=VisualMemory.Empty;
+        for(int i=0;i<3;i++) view=view.Observe(Frame(12,3),192);
+        var image=Frame(12,2);
+        for(int i=0;i<36;i++)
+        for(int j=0;j<2;j++) Array.Fill(image,9,(3*i+j)*192+110,32);
+        view.ObserveWithDetections(image,192,parts=>
+        {
+            Assert.Equal(32,parts.Count(o=>o.Color==9));
+            Assert.True(Assert.Single(parts,o=>o.Color==7).RecoveryOnly);
+        });
+    }
 }

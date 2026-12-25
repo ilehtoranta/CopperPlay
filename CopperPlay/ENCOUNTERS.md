@@ -123,8 +123,11 @@ During dense comparisons, additional measurements can continue an
 established identity. A visible reserve observation can supply the same
 ID. Dense pixel capture keeps the original 192 largest eligible regions
 and a separate list of up to 32 smaller, thinner or larger regions. These
-RecoveryOnly segments must cover at least eight pixels, span at least two
-pixels on each axis, fit within half the display on each axis (measured
+RecoveryOnly segments must cover at least eight pixels. One-pixel-wide
+or one-pixel-high strips only fill spare slots in this list. Up to 16
+additional regions from either overflow list can be retained as recovery
+evidence based on colour, area and proximity to established tracks.
+All recovery regions must fit within half the display on each axis (measured
 by coordinate span), and avoid indicator bounds. They are excluded from
 foreground association, group discovery and anchor selection. Ordinary
 observations retain the original segmentation thresholds. Old detection

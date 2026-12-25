@@ -4,13 +4,13 @@ public sealed class VariableMotionTests
 {
     static EncounterSample[] Trace(double acceleration,double depth,string fault="")
     {
-        int[] times=[2,4,6,8,10,12,14,16,18,20,22,24,27,28,30];
+        int[] times=[2,4,6,8,10,12,14,16,18,20,22,24,27,28,30,32];
         ObjectTrack Part(int k)
         {
             double t=(times[k]-6)/4d;
             double scale=1/(1-depth*t);
             double distance=t*(1+depth)*scale+acceleration*t*(t+1);
-            if(fault=="speed" && t>4) distance=4+(t-4)*.5;
+            if((fault=="speed" || fault=="late-turn") && t>4) distance=4+(t-4)*.5;
             int width=(int)Math.Round(24*scale),height=(int)Math.Round(16*scale);
             int x=60+(int)Math.Round(8*distance);
             return new(0,7,x,48,width,height,width*height){Shape=65535};
@@ -21,6 +21,7 @@ public sealed class VariableMotionTests
         var last=raw[^1][0];
         switch(fault)
         {
+            case "late-turn":raw[^1]=[last with {Y=last.Y+5}];break;
             case "off-axis":raw[^1]=[last with {Y=last.Y+5}];break;
             case "speed-up":raw[^1]=[last with {X=last.X+6}];break;
             case "wrong-scale":raw[^1]=[last with {Width=24,Height=16,Area=384}];break;
@@ -44,6 +45,10 @@ public sealed class VariableMotionTests
         Assert.All(path[10..],s=>Assert.Equal(4,Assert.Single(s.Additional).Id));
         Assert.Equal(0,path[10].Additional[0].Dx);
     }
+
+    [Fact]
+    public void NewExitSpeedNeedsBothValidationSamples()=>
+        Assert.All(Trace(0,0,"late-turn"),s=>Assert.Empty(s.Additional));
 
     [Theory]
     [InlineData("off-axis")]

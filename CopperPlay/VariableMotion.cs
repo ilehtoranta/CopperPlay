@@ -29,8 +29,8 @@ public static partial class TrackContinuity
         {
             // Reserve the final sample for prediction. Fit the other points
             // by least squares with the last incoming position fixed.
-            double num=0,den=0,depthNum=0,depthDen=0,speedNum=0,speedDen=0;
-            double t0=Time(times[first]),d0=Distance(parts[0]);
+            double num=0,den=0,depthNum=0,depthDen=0;
+            double t0=Time(times[first]);
             for(int j=0;j<parts.Count-1;j++)
             {
                 double t=Time(times[first+j]),d=Distance(parts[j]);
@@ -41,26 +41,19 @@ public static partial class TrackContinuity
                 den+=basis*basis;
                 depthNum+=t*(1-1/Size(parts[j]));
                 depthDen+=t*t;
-                speedNum+=(t-t0)*(d-d0);
-                speedDen+=(t-t0)*(t-t0);
             }
-            double acceleration=num/den,depth=depthNum/depthDen,speed=speedNum/speedDen;
+            double acceleration=num/den,depth=depthNum/depthDen;
             double end=Time(times[first+parts.Count-1]);
             bool accelerating=1+acceleration*(2*end+1) is >=.15 and <=2.5;
             // Under constant depth velocity, inverse apparent size is linear.
             // Both the scale and the projected displacement must agree.
             bool perspective=Math.Abs(depth*t0)>=.08 && 1-depth*end>.5;
-            // A speed change near the exit can leave the entry prediction
-            // intact. Require a longer visible run to estimate its new slope.
-            bool changed=parts.Count>=5 && speed is >=.35 and <=1.75 &&
-                Close(parts[0],t0,Math.Clamp(Math.Max(Anchor.Width,Anchor.Height)*.2,2,6));
             for(int j=0;j<parts.Count;j++)
             {
                 var b=parts[j];
                 double t=Time(times[first+j]);
                 bool stable=Size(b) is >=.8 and <=1.25;
                 accelerating &= stable && Close(b,t+acceleration*t*(t+1),1.5);
-                changed &= stable && Close(b,d0+speed*(t-t0),1.5);
                 if(perspective)
                 {
                     double scale=1/(1-depth*t);
@@ -68,7 +61,34 @@ public static partial class TrackContinuity
                         Close(b,t*(1+depth)*scale,1.5);
                 }
             }
-            return accelerating || perspective || changed;
+            return accelerating || perspective;
+        }
+
+        // If the object changed speed while hidden, its new velocity can
+        // persist for only part of the return. Estimate intercept and slope
+        // from four observations, then require two successful predictions.
+        // Never fit past a failed prediction or extend through that point.
+        public int ExitLength(List<ObjectTrack> parts,int[] times,int first)
+        {
+            if(parts.Count<6 || !Close(parts[0],Time(times[first]),
+                Math.Clamp(Math.Max(Anchor.Width,Anchor.Height)*.2,2,6))) return 0;
+            double sum=0,square=0,position=0,cross=0;
+            for(int j=0;j<4;j++)
+            {
+                double t=Time(times[first+j]),d=Distance(parts[j]);
+                sum+=t;square+=t*t;position+=d;cross+=t*d;
+            }
+            double speed=(4*cross-sum*position)/(4*square-sum*sum);
+            if(speed is <.35 or >1.75) return 0;
+            double intercept=(position-speed*sum)/4;
+            int n=0;
+            for(;n<parts.Count;n++)
+            {
+                var b=parts[n];
+                if(Size(b) is <.8 or >1.25 ||
+                   !Close(b,intercept+speed*Time(times[first+n]),1.5)) break;
+            }
+            return n>=6 ? n : 0;
         }
     }
 }

@@ -55,6 +55,7 @@ public static partial class TrackContinuity
                 bool adaptive=pass==1;
                 List<ObjectTrack> parts=[];
                 int start=0;
+                bool departed=false;
                 for(int k=i+1;k<path.Length;k++)
                 {
                     if(parts.Count==0 && k-i>25) break;
@@ -72,9 +73,7 @@ public static partial class TrackContinuity
                     {
                         if(parts.Count!=0)
                         {
-                            // Do not turn a failed prediction into a successful
-                            // shorter fit by dropping a visible departure.
-                            if(adaptive && detections[k].Any(t=>Near(parts[^1],t))) parts.Clear();
+                            departed=adaptive && detections[k].Any(t=>Near(parts[^1],t));
                             break;
                         }
                         continue;
@@ -98,13 +97,17 @@ public static partial class TrackContinuity
                 if(dx*ux+dy*uy<=0) continue;
                 if(adaptive)
                 {
-                    if(!fit.Predicts(parts,times,start)) continue;
+                    if(departed || !fit.Predicts(parts,times,start))
+                    {
+                        int n=fit.ExitLength(parts,times,start);
+                        if(n==0) continue;
+                        parts.RemoveRange(n,parts.Count-n);
+                    }
                 }
                 else if(Math.Abs(ux-scale*dx)>2 || Math.Abs(uy-scale*dy)>2) continue;
                 runs.Add((a,start,parts));
                 break;
             }
-
         }
         foreach(var (a,start,parts) in runs)
         {

@@ -191,6 +191,10 @@ the only ordinary candidate when a long strip grows. A sharp contraction
 must overlap either the predicted or the camera-adjusted stationary span
 on the long axis. This prevents a disjoint fragment from claiming the
 identity before dense recovery can inspect the larger segment.
+In a full foreground list, an object near the area cutoff can also
+lose its place to a larger component. When both silhouette and size
+change substantially, the match must overlap the predicted or paused
+footprint on each axis.
 
 For a moving object absent for 7 to 24 samples, dense analysis can
 recover an unassigned run after its last measurement. Three consecutive
@@ -201,14 +205,17 @@ components and overlapping claims block recovery. The first pass uses uniform
 motion with at most two pixels of displacement error per axis. If it
 fails, a second pass fits motion along the incoming direction using
 field times and the measured positions in this encounter. It reserves
-the last observation for validation. No fit is shared between objects
+at least one observation for validation. No fit is shared between objects
 or saved as a game-specific rule.
 
 The quadratic model estimates acceleration or deceleration while
 preserving the measured incoming displacement. For perspective, a
 linear fit of inverse apparent size predicts the change in scale and
 position together. A longer run can support a new speed following an
-initially accurate arrival. The fitted path must explain all retained
+initially accurate arrival. The first four returning observations
+estimate the slope and intercept. The next two must match the prediction.
+A later departure ends the run at the last supported sample, without
+refitting past the departure. The fitted path must explain all retained
 points within 1.5 pixels per axis. These models cannot follow a turn,
 claim an assigned detection or supply a measurement inside the gap.
 

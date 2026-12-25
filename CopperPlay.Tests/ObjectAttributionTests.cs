@@ -1159,4 +1159,26 @@ public sealed class ObjectAttributionTests
         t.Paths[2][^1]=t.Paths[2][^1] with {Scene=[.8]};
         Assert.Null(ObjectAttribution.Identify(t,Place));
     }
+
+    [Theory]
+    [InlineData(7,true)]
+    [InlineData(8,false)]
+    public void LongBlindPeriodRequiresTwoFreshSeparatedSamples(int missing,bool expected)
+    {
+        var trial=Trial();
+        foreach(var path in trial.Paths)
+        for(int k=0;k<path.Length;k++)
+        {
+            bool approach=path[^1].Pace>.5;
+            path[k]=path[k] with
+            {
+                Objects=trial.Origin.Where(o=>k>=missing || o.Id!=2)
+                    .Select(o=>o with {Samples=5+k,X=(o.Id==1 && approach && k>=9 ? 32 : o.X)+(approach ? 1 : 0)}).ToArray(),
+                Pace=approach && k>=11 ? .7 : .5
+            };
+        }
+        var result=ObjectAttribution.Assess(trial,Place);
+        Assert.Equal(expected,result.Cause!=null);
+        if(expected) Assert.True(result.PrimaryEvidence!.ReacquiredPairs>0);
+    }
 }

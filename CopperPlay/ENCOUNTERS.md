@@ -187,7 +187,8 @@ velocity. No intervening positions are generated, and the normal gap checks
 still apply to contact and clearance.
 
 LostTrack is a count of pairs. One missing region can interrupt many
-comparisons. GapExpired counts a seventh missing sample, MissingAtOnset
+comparisons. GapExpired counts gaps exceeding 24 samples or still open
+after six missed samples at the first gauge split. MissingAtOnset
 counts a shorter unresolved gap at the first gauge split, and
 PossibleContactDuringGap and UnsafeReturn count unsafe comparisons.
 These four disjoint reasons sum to LostTrack. ReacquiredPairs can overlap
@@ -195,7 +196,11 @@ the final outcomes.
 
 A comparison can resume after a gap only with fresh measurements on
 both paths and renewed separation on the same axis. The first returning
-observation cannot establish a contact. Losing a track on the bypass
+observation cannot establish a contact. After 7 to 24 missed samples,
+both paths must show two consecutive separated observations before a
+new approach can count. The comparison retains its original identities
+without extending the individual track lifetime or filling in missing
+positions. Losing a track on the bypass
 after a suspected contact disqualifies the comparison unless raw evidence
 supports the terminal clearance check described below. ReacquiredPairs
 counts resumed pairs, which can later end in any of the reported outcomes.

@@ -190,6 +190,10 @@ public static partial class ObjectAttribution
         return min;
     }
 
+    // Bound the search for already tracked identities. This limit never
+    // extends a foreground track or creates a measurement.
+    const int MaxPairGap=24;
+
     static bool Recovered(ObjectTrack[] p,ObjectTrack[] q,ObjectTrack[] a,ObjectTrack[] b)
     {
         for(int i=0;i<a.Length;i++)
@@ -352,7 +356,8 @@ public static partial class ObjectAttribution
                     // Neither a missing measurement nor a predicted position
                     // can prove contact or avoidance. Reject a visible near
                     // encounter on the other route while the pair is lost.
-                    if(++gap>6) {stats.GapExpired++;break;}
+                    if(++gap>MaxPairGap || gap>6 && k==onset)
+                    {stats.GapExpired++;break;}
                     if(k==onset) {stats.MissingAtOnset++;break;}
                     bool Near(EncounterSample frame,ObjectTrack[]? first,ObjectTrack[]? second)
                     {
@@ -369,6 +374,17 @@ public static partial class ObjectAttribution
                     // score an intersection interpolated across a blind gap.
                     if(!Recovered(px,qx,ax,bx) || !Recovered(py,qy,ay,by))
                     {stats.UnsafeReturn++;break;}
+                    // After a long gap require two fresh, separated observations
+                    // on both routes before considering another approach.
+                    if(gap>6)
+                    {
+                        if(k==onset || leftPath[k+1][i] is not {} a1 || leftPath[k+1][j] is not {} b1 ||
+                           rightPath[k+1][i] is not {} a2 || rightPath[k+1][j] is not {} b2 ||
+                           !Recovered(ax,bx,a1,b1) || !Recovered(ay,by,a2,b2))
+                        {stats.UnsafeReturn++;break;}
+                        k++;
+                        ax=a1;bx=b1;ay=a2;by=b2;
+                    }
                     if(!recovered) stats.ReacquiredPairs++;
                     recovered=true;
                     px=ax;qx=bx;py=ay;qy=by;

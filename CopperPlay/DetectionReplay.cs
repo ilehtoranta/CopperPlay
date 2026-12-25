@@ -3,13 +3,24 @@ namespace CopperPlay;
 // Ordinary detections and optional recovery-only measurements are each
 // ordered by component area, before any track assignment.
 // A capture contains two single holds, two short orders and optionally two
-// long orders. Each path restarts from the same observation at the fork.
+// long orders, followed by four paths per targeted round when present.
+// Contact probes follow all rounds. Their bypass arms reuse earlier paths.
+// Each path restarts from the same observation at the fork.
 public sealed record DetectionReplay(VisualMemory View,int Interval,ObjectTrack[][][] Detections)
 {
     public AttributionTrial Reobserve(AttributionTrial trial)
     {
         bool extended=trial.ShortComparison!=null;
-        if(Detections.Length!=(extended ? 6 : 4) || trial.Paths.Length!=4 ||
+        int offset=extended ? 6 : 4;
+        var rounds=trial.FollowUp?.Refinements??[];
+        var probes=trial.FollowUp?.Probes??[];
+        int probeOffset=offset+(trial.FollowUp==null ? 0 : 4*(1+rounds.Length));
+        var isolation=trial.FollowUp?.Isolation??[];
+        if(isolation.Length>ObjectAttribution.MaxIsolationProbes ||
+           probes.Length>ObjectAttribution.MaxContactProbes ||
+           rounds.Length>ObjectAttribution.MaxRefinements || rounds.Any(r=>r.Paths.Length!=4) ||
+           Detections.Length!=probeOffset+probes.Length+isolation.Length ||
+           trial.FollowUp is {Paths.Length:not 4} || trial.Paths.Length!=4 ||
            !View.Objects.SequenceEqual(trial.Origin))
             throw new InvalidDataException("Mismatched detection capture.");
         EncounterSample[] Trace(int index,EncounterSample[] source)
@@ -44,6 +55,14 @@ public sealed record DetectionReplay(VisualMemory View,int Interval,ObjectTrack[
         return trial with
         {
             OriginGroups=View.Groups,
+            FollowUp=trial.FollowUp is {} follow ? follow with
+            {
+                Isolation=isolation.Select((p,i)=>p with {Path=Trace(probeOffset+probes.Length+i,p.Path)}).ToArray(),
+                Probes=probes.Select((p,i)=>p with {Path=Trace(probeOffset+i,p.Path)}).ToArray(),
+                Paths=follow.Paths.Select((path,i)=>Trace(offset+i,path)).ToArray(),
+                Refinements=rounds.Select((r,j)=>r with
+                {Paths=r.Paths.Select((path,i)=>Trace(offset+4*(j+1)+i,path)).ToArray()}).ToArray()
+            } : null,
             Paths=[Trace(0,trial.Paths[0]),Trace(1,trial.Paths[1]),
                    Trace(order,trial.Paths[2]),Trace(order+1,trial.Paths[3])],
             ShortComparison=trial.ShortComparison is {} pair ? [Trace(2,pair[0]),Trace(3,pair[1])] : null

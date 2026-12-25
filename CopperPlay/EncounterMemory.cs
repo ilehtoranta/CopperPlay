@@ -9,6 +9,9 @@ public sealed record EncounterSample(ObjectTrack[] Objects,double[] Scene,double
     // nominate new candidates or extend the shared prefix.
     public ObjectGroup[] Groups {get;init;}=[];
     public ObjectTrack[] Additional {get;init;}=[];
+    // Optional raw evidence owned by the dense capture. DetectionReplay
+    // restores it separately. It never participates in identity assignment.
+    internal ObjectTrack[]? ClearanceDetections {get;init;}
 }
 public sealed record RouteEffect(string Section,string Source,int ColourA,int ColourB,double[] Context,
     InputSegment Approach,InputSegment Bypass,double Immediate,double Recovery,double MeanGain);

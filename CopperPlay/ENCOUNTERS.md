@@ -159,7 +159,8 @@ the final outcomes.
 A comparison can resume after a gap only with fresh measurements on
 both paths and renewed separation on the same axis. The first returning
 observation cannot establish a contact. Losing a track on the bypass
-after a suspected contact still disqualifies the comparison. ReacquiredPairs
+after a suspected contact disqualifies the comparison unless raw evidence
+supports the terminal clearance check described below. ReacquiredPairs
 counts resumed pairs, which can later end in any of the reported outcomes.
 
 ## Object attribution
@@ -174,6 +175,110 @@ full-duration sequences are compared within the same horizon. A measurable
 opposing pulse in the retained short observations vetoes attribution.
 A repeat contact must occur after the input order changes.
 Missing gauges or divergent endpoints cannot trigger this retry.
+
+### Targeted counterfactuals
+
+When a route-specific contact remains unresolved, Experiment can request
+four further practice rollouts. It selects a pair seen in both comparisons
+when available, then prefers an early encounter with room for two distinct
+input windows. These rollouts use only the two existing controls. The
+approach follows the contact route up to each window, then exchanges two
+equal pulses ending at the observed contact field. Both orders release
+together. Window widths differ between comparisons. The callback must
+restore the same snapshot on every invocation, even after cancellation.
+
+AttributionTrial.FollowUp saves the hypothesis, plans and measurements.
+For a supported timing effect with no isolated candidate, the planner
+can request up to two additional rounds of four paths each. It prefers a
+measured bypass over a partial separation and ranks response strengths
+within those categories. The first refinement changes the shared approach
+and pulse duration based on observed contact, track loss and response.
+The second introduces a common neutral interval before compensation.
+Within each comparison, both paths retain the same control exposure
+and total duration. This stage uses at most 18 paths including the initial holds,
+short orders and optional longer orders.
+
+Each refinement must independently pass the same two-window attribution
+checks. The planner never combines wins from separate rounds. A partial
+separation guides exploration only. A bypass through the original onset
+requires a measured minimum gap of at least 1.25 with no missing field.
+An absolute mean gain of 0.015 is the minimum sustained response size.
+The outcome and contact checks can still reject such a comparison.
+
+DetectionReplay expects the initial four targeted paths after the
+existing four or six, then four more for each FollowUp.Refinements entry.
+Saved plans are checked against the schedule derived from the previous
+measurements. Older trials without these arrays still use their original
+path count. ExperimentResult.Refinements holds the results in order,
+while ExperimentResult itself reports the initial targeted round.
+AttributionResult.Cause and Reason give the overall decision.
+AttributionResult.ExperimentResult records the decision and both sets of
+contact diagnostics. NarrowGain and WideGain compare the mean gauge values
+in plan order. Observations follow plan order and describe the pair up to
+the original effect onset, even when the new gauge response is weak.
+An empty array means no common pair could be measured or the trial was
+invalid. A zero field means that event was not observed. Always check
+FirstMissingField before interpreting a zero FirstTouchField.
+Inspect Unresolved for the contact field, the first
+blocked observation and the reason a comparison failed.
+
+### Paired intervention search
+
+When a measured bypass lacks a matching touch, CopperPlay freezes its
+original plan and observations. It tests up to four new contact paths
+for each of two distinct input exposures. This stage brings the total
+to at most 26 paths. Each new schedule preserves the total duration of each
+control and neutral time. The planner front-loads the input associated
+with contact, moves the neutral interval or splits an input pulse.
+Schedules with identical field-by-field controls are deduplicated.
+
+FollowUp.Probes stores only the new paths. Bypass is a zero-based index
+into the four initial targeted paths followed by the refinement paths in
+execution order. DetectionReplay appends one detection sequence per probe.
+Assessment regenerates the designs and rechecks the referenced clearance.
+ExperimentResult.Pairs reports measurements and decisions for each probe.
+Confirmation contains the final two-window comparison when available.
+
+The first isolated match per bypass can enter confirmation. The same
+bypass cannot replicate itself. Opposing isolated effects veto promotion.
+A raw overlap, a strong gauge response or missing observations alone
+cannot identify the responsible object.
+
+Promotion requires a supported original timing effect, matching identities
+and two isolated responses consistent with the original contact direction.
+A later arrival must be established during the history common to the
+original and targeted branches. A copied trajectory, a divergent shared
+approach, an inconsistent final scene or a fading response cannot confirm
+a cause. When supported, Cause describes the two targeted comparisons.
+Original and Reordered still describe the initial experiment.
+
+### Isolating simultaneous interactions
+
+When paired probes show independent motion or linked components with
+another unresolved contact, the planner tests up to four more schedules
+for each of two exposures. It advances short portions of a different hold
+or release to the start of a measured contact route. Control durations,
+neutral duration and sample deadlines stay fixed. The complete experiment
+uses at most 34 paths. FollowUp.Isolation stores the extra paths in replay
+order after FollowUp.Probes. Older captures can still compare existing arms.
+
+ExperimentResult.Comparisons compares distinct schedules within each
+exposure. Arm zero is the bypass, arm one its original partner, followed
+by that bypass's paired probes and isolation paths. These comparisons
+reuse observations and cannot serve as independent repetitions. Interactions
+reports object IDs, touch times, first missing fields and minimum gaps.
+An unbound object has no measurements. A late competitor needs two
+unique successive observations before the encounter, consistent across
+the original and compared paths, with matching local IDs. The earlier
+body is measured again on each path when its peer arrives.
+
+A comparison must change one interaction. Linked parts may change together.
+Other known contacts must stay clear on both paths or maintain identical
+near-contact geometry and timing through the response. A lost competitor,
+an additional plausible cause or conflicting evidence blocks attribution.
+Confirmation uses the first qualifying contrast in each of two distinct
+exposures and applies the usual timing, identity, scene and persistence
+checks. A single contrast can guide investigation but cannot establish a cause.
 
 ### Timing evidence
 
@@ -204,6 +309,56 @@ area and position across all four paths. Local IDs can differ. The first
 path supplies the reference IDs. Median displacement of shared tracks
 estimates camera translation when a majority agrees. The more
 input-sensitive member of a pair is the responder.
+
+When there is no majority translation, the evaluator checks the camera
+shifts of independent landmarks over three consecutive observations.
+A majority of the other measured bodies must have stable shifts, with
+at least three spatially separated landmarks. Every stable translation
+must identify the same responder with the usual displacement and ratio
+margins. ResponseAcrossLayers counts these decisions. Multiple plausible
+targets retain their original ordering for isolation experiments.
+
+### Simultaneous contacts
+
+For two same-field contacts on the same route with one shared participant,
+ContrastDiagnostics.Structure and PairAssessment.Structure report the
+component IDs, observations, appearance transitions and distinct relative
+offsets. The raw candidates stay available. Larger sets still use the
+existing group and compound checks.
+
+* SharedObject requires a nested pair, a one-to-one relationship between
+  appearance states, coupled changes before contact and differing animation
+  timing across paths. Each arm must show at least two transitions through
+  effect onset. Scrolling and repeated identical frames provide no support.
+* SeparateMotion requires prior separation on both routes and at least two
+  distinct configurations with materially different relative displacement.
+  This distinguishes visual motion without claiming two independent causes.
+* Unresolved preserves uncertainty when evidence is incomplete or conflicting.
+
+A linked pair may enter paired confirmation. Promotion still requires two
+independent comparisons with consistent component identities, appearance
+states, roles and effect direction. The enclosing component and inset are
+retained together. A simultaneous alternative with an unclear responder or
+missing bypass prevents a unique attribution.
+
+### Delayed clearance
+
+A new intervention can change the effect onset. The original bypass
+measurement still covers only its original interval. The paired comparison
+checks every subsequent measurement through its own onset. If just one
+ungrouped track disappears at that final measurement after a clear interval,
+CopperPlay can use the raw detections for exclusion only. An established
+track must return within three further samples alongside the other body.
+A compatible, unassigned detection must be present at onset. All nearby
+same-colour alternatives, including assigned fragments, must stay clear
+relative to the preceding and returning measurements. This check creates
+no track and cannot establish contact. Without raw detections the check
+fails closed. Use DetectionReplay.Reobserve to restore that evidence.
+
+ExtendedClearance counts pairwise exclusions at onset. These counts and
+ResponseAcrossLayers cover all pairs in the contrast. PairAssessment
+retains the original clearance, the new onset and the candidate list to
+distinguish competing contacts from lost evidence.
 
 Each comparison must isolate one new contact by the first sustained gauge
 difference. The other route must remain clear through onset. Both comparisons

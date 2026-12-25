@@ -54,6 +54,8 @@ public static class TrackContinuity
     {
         if(path.Length!=detections.Count || times.Length!=path.Length ||
            times.Where((t,i)=>t<1 || i>0 && t<=times[i-1]).Any()) throw new ArgumentException();
+        for(int i=0;i<path.Length;i++)
+            path[i]=path[i] with {ClearanceDetections=detections[i]};
         var original=path.Select(s=>s.Additional.Length).ToArray();
         for(int i=1;i<path.Length;i++)
         {

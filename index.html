@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111a24">
+  <meta name="description" content="CopperPlay is an experimental, open-source .NET library for game-independent planning, navigation and control learning. Explore real gameplay experiments and integration with CopperScreen.">
+  <title>CopperPlay | Game-independent planning and learning</title>
+  <link rel="canonical" href="https://ilehtoranta.github.io/CopperPlay/">
+  <link rel="icon" href="assets/copperplay.svg" type="image/svg+xml">
+  <style>
+    :root{color-scheme:dark;--bg:#111a24;--panel:#17232e;--panel2:#1d2b37;--line:#344655;--text:#f2f5f6;--muted:#b3c1cd;--copper:#efad76;--mint:#9ae3cc;--ink:#071018;--max:1180px}
+    *{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:88px}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}a{color:inherit;text-decoration:none}a:focus-visible,button:focus-visible{outline:3px solid var(--mint);outline-offset:4px}a:hover{text-decoration:underline}img{max-width:100%;height:auto;display:block}.wrap{width:min(var(--max),calc(100% - 64px));margin-inline:auto}.skip{position:absolute;left:8px;top:-80px;padding:12px;background:var(--mint);color:var(--ink);z-index:10}.skip:focus{top:8px}.header{border-bottom:1px solid var(--line);background:#101923}.header-inner{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:18px 0}.brand{display:flex;align-items:center;gap:12px;font-size:21px;font-weight:720;letter-spacing:-.05em}.brand small{font-size:10px;font-weight:600;letter-spacing:.11em;text-transform:uppercase;display:block;color:var(--muted);line-height:1.2}.brand img{width:38px;height:38px}.nav{display:flex;gap:26px;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--muted)}.nav a:last-child{color:var(--text)}
+    .hero{position:relative;overflow:hidden;padding:70px 0 42px;border-bottom:1px solid var(--line);background:radial-gradient(ellipse at 86% 20%,rgba(118,82,57,.22),transparent 46%),linear-gradient(140deg,#111a24 15%,#101b25 90%)}.hero-grid{display:grid;grid-template-columns:1.03fr 1fr;gap:48px;align-items:center}.eyebrow{display:flex;align-items:center;gap:9px;color:var(--copper);font-size:11px;letter-spacing:.16em;font-weight:750;text-transform:uppercase;margin:0 0 14px}.eyebrow::before{content:"";display:inline-block;width:25px;height:2px;background:var(--copper)}h1,h2,h3,p{margin-top:0}h1{font-size:clamp(43px,5.3vw,72px);line-height:1.04;letter-spacing:-.06em;margin-bottom:23px;font-weight:760}h1 span{color:var(--copper)}.lead{font-size:19px;color:var(--muted);max-width:58ch;line-height:1.6;margin-bottom:28px}.actions{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 22px}.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;text-align:center;padding:11px 18px;font-size:14px;font-weight:700;border-radius:6px;border:1px solid var(--line);min-height:44px;background:var(--panel)}.btn.primary{background:var(--copper);border-color:var(--copper);color:#18202a}.btn:hover{border-color:var(--mint);text-decoration:none}.btn.primary:hover{background:#ffbf91;border-color:#ffbf91}.meta{display:flex;flex-wrap:wrap;gap:7px 17px;font-size:13px;color:var(--muted)}.meta span{white-space:nowrap}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mint);margin-right:7px}
+    .demo{min-width:0;border:1px solid #536474;border-radius:12px;background:#0d141b;margin:0;box-shadow:0 24px 70px #080f1666;overflow:hidden}.demo-top{display:flex;justify-content:space-between;align-items:center;padding:11px 14px;gap:10px;font-size:11px;font-weight:680;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}.demo-top span:first-child{color:var(--copper)}.demo img{width:100%;aspect-ratio:16/9;object-fit:contain;background:#101820;border-block:1px solid var(--line)}.demo figcaption{padding:15px 17px;display:flex;justify-content:space-between;align-items:center;gap:15px;font-size:13px;color:var(--muted);line-height:1.45}.demo figcaption strong{display:block;color:var(--text);margin-bottom:3px}.demo figcaption a{font-weight:680;color:var(--mint);white-space:nowrap}
+    .strip{display:grid;grid-template-columns:repeat(3,1fr);margin-top:48px;border-top:1px solid var(--line);padding-top:23px;gap:0}.strip>div{border-right:1px solid var(--line);padding:0 25px}.strip>div:first-child{padding-left:0}.strip>div:last-child{border:0}.strip strong{display:block;font-size:20px;letter-spacing:-.035em;font-weight:720}.strip span{color:var(--muted);font-size:13px}
+    section.block{padding:62px 0;border-bottom:1px solid var(--line)}.section-head{display:grid;grid-template-columns:1fr .8fr;align-items:end;gap:32px;margin-bottom:28px}h2{font-size:clamp(30px,3.8vw,46px);line-height:1.1;letter-spacing:-.045em;margin-bottom:0}h3{font-size:21px;line-height:1.24;letter-spacing:-.025em;margin-bottom:9px}.section-head p:last-child{margin:0;color:var(--muted);font-size:16px}.section-head .eyebrow{margin-bottom:12px}.loop{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden}.step{position:relative;min-width:0;background:var(--panel);padding:22px;border-right:1px solid var(--line)}.step:last-child{border:0}.step .num{font-family:ui-monospace,Consolas,monospace;font-size:12px;font-weight:650;color:var(--copper);display:block;margin-bottom:15px}.step p{font-size:14px;color:var(--muted);margin:0}.step h3{margin:0 0 8px;letter-spacing:-.02em}.loop-note{display:flex;align-items:center;gap:12px;margin:17px 0 0;color:var(--muted);font-size:14px}.loop-note::before{content:"↻";color:var(--mint);font-size:25px;line-height:1}
+    .lab{background:#131e29}.evidence{display:grid;grid-template-columns:1fr 1fr;gap:16px}.trial{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:23px;min-width:0}.tag{display:inline-block;padding:3px 8px;border:1px solid #52616a;border-radius:4px;color:var(--muted);font:700 10px/1.5 ui-monospace,Consolas,monospace;letter-spacing:.04em;text-transform:uppercase}.trial:first-child .tag{color:var(--copper);border-color:#855d44}.trial:nth-child(2) .tag{color:var(--mint);border-color:#4b8679}.score{font-size:clamp(44px,6vw,65px);font-weight:760;letter-spacing:-.055em;line-height:1;color:var(--text);margin:19px 0 5px}.score small{font-size:14px;color:var(--muted);font-weight:500;letter-spacing:0}.trial h3{margin-top:13px}.trial p{color:var(--muted);font-size:14px;margin-bottom:0}.outcome{margin-top:18px;padding-top:13px;border-top:1px solid var(--line);font-size:13px;color:var(--text);font-weight:650}.note{margin:15px 0 0;font-size:13px;color:var(--muted)}.evidence-footer{display:flex;gap:16px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-top:18px}.evidence-footer a{color:var(--mint);font-weight:660;font-size:14px}.road{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:30px}.road article{padding-top:16px;border-top:1px solid var(--line)}.road h3{font-size:18px}.road p{color:var(--muted);font-size:14px;margin:0}
+    .split{display:grid;grid-template-columns:1fr 1fr;gap:24px}.card{min-width:0;padding:26px;border:1px solid var(--line);border-radius:10px;background:var(--panel);display:flex;flex-direction:column;align-items:start}.card h3{font-size:24px}.card p{color:var(--muted);max-width:58ch}.card .btn{margin-top:auto}.code{min-width:0;max-width:100%;width:100%;margin:2px 0 19px;font:13px/1.5 ui-monospace,Consolas,monospace;background:#0c141d;color:var(--mint);border:1px solid #354755;border-radius:6px;padding:13px;overflow-x:auto;white-space:pre}.secondary-links{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;margin-top:17px;color:var(--mint);font-weight:650}.boundary{display:grid;grid-template-columns:1fr 1.5fr;gap:32px;align-items:start}.boundary p{margin:0;color:var(--muted)}.boundary strong{color:var(--text)}.footer{padding:23px 0;color:var(--muted);font-size:13px}.footer-inner{display:flex;justify-content:space-between;gap:20px;align-items:center;flex-wrap:wrap}.footer a{color:var(--mint)}.footer strong{color:var(--text)}
+    @media(max-width:850px){.hero{padding:46px 0 32px}.hero-grid,.section-head,.boundary{grid-template-columns:1fr;gap:24px}.hero-grid{gap:32px}.lead{max-width:66ch}.strip{margin-top:30px}.loop{grid-template-columns:repeat(2,1fr)}.step:nth-child(2){border-right:none}.step:nth-child(-n+2){border-bottom:1px solid var(--line)}.nav{gap:16px}.road{gap:16px}.section.block{padding:47px 0}}
+    @media(max-width:560px){.wrap{width:calc(100% - 36px)}.header-inner{align-items:flex-start;flex-direction:column;gap:13px;padding:15px 0}.nav{gap:9px 18px;font-size:13px}.brand img{width:34px;height:34px}.hero{padding:37px 0 24px}.hero-grid{gap:23px}h1{font-size:44px}.lead{font-size:17px;margin-bottom:21px}.actions{gap:8px}.btn{font-size:13px;padding:10px 12px}.demo figcaption{align-items:start;flex-direction:column;gap:8px}.strip{grid-template-columns:1fr;gap:13px}.strip>div{padding:0 0 11px;border:0;border-bottom:1px solid var(--line)}.strip>div:last-child{border:0;padding-bottom:0}.strip strong{font-size:18px}.section-head{gap:13px; margin-bottom:22px}.loop,.evidence,.split,.road{grid-template-columns:1fr}.step{border-right:0;border-bottom:1px solid var(--line)}.step:last-child{border:0}.loop-note{align-items:flex-start}.score{font-size:52px}.card,.trial{padding:19px}.road{gap:15px}.footer-inner{align-items:flex-start}}
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+  </style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="header">
+  <div class="wrap header-inner">
+    <a class="brand" href="./" aria-label="CopperPlay home"><img src="assets/copperplay.svg" alt="" width="38" height="38"><div>CopperPlay<small>Open-source research project</small></div></a>
+    <nav class="nav" aria-label="Main navigation"><a href="#approach">Approach</a><a href="#experiments">Experiments</a><a href="#get-started">Get started</a><a href="https://github.com/ilehtoranta/CopperPlay">GitHub ↗</a></nav>
+  </div>
+</header>
+<main id="main">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="wrap">
+      <div class="hero-grid">
+        <div>
+          <p class="eyebrow">Game-independent learning</p>
+          <h1 id="hero-title">Learning to play,<br><span>one decision at a time.</span></h1>
+          <p class="lead">CopperPlay is an experimental .NET library for planning, navigation and control learning in interactive environments. It explores how software can learn from observations and past attempts without building a separate solver for every game.</p>
+          <div class="actions"><a class="btn primary" href="https://github.com/ilehtoranta/CopperPlay">Explore the source ↗</a><a class="btn" href="#experiments">See gameplay results ↓</a></div>
+          <div class="meta"><span><i class="dot"></i>MIT licensed</span><span>.NET 8 library</span><span>Experimental</span></div>
+        </div>
+        <figure class="demo">
+          <div class="demo-top"><span>Research log / 001</span><span>Recorded gameplay</span></div>
+          <img src="assets/rainbow-islands.png" alt="Rainbow Islands character jumping over a rainbow during the recorded CopperPlay cold run." width="960" height="540" fetchpriority="high">
+          <figcaption><div><strong>Rainbow Islands · Amiga</strong>One cold run, no human gameplay input.</div><a href="https://www.reddit.com/r/codex/comments/1ytg6j8/copperscreen_140_and_copperplay_teaching_ai_to/">Watch the demo ↗</a></figcaption>
+        </figure>
+      </div>
+      <div class="strip" aria-label="Project capabilities">
+        <div><strong>Host-independent</strong><span>Observations and controls supplied by the host.</span></div>
+        <div><strong>Evidence-driven</strong><span>Compare candidate actions and verified outcomes.</span></div>
+        <div><strong>Local-first library</strong><span>No network or remote-model calls in CopperPlay itself.</span></div>
+      </div>
+    </div>
+  </section>
+  <section class="block" id="approach" aria-labelledby="approach-title">
+    <div class="wrap">
+      <div class="section-head"><div><p class="eyebrow">01 / The approach</p><h2 id="approach-title">Observe. Plan. Act. Learn.</h2></div><p>CopperPlay is not a game emulator or a language model. It supplies reusable planning and learning primitives; an integrating host owns the simulator, inputs, observations and results.</p></div>
+      <div class="loop" aria-label="Conceptual learning loop">
+        <article class="step"><span class="num">01 / OBSERVE</span><h3>Understand the scene</h3><p>Compare visual observations over time and form hypotheses about places, movement and available actions.</p></article>
+        <article class="step"><span class="num">02 / PLAN</span><h3>Explore alternatives</h3><p>Use bounded search, objectives and recorded experience to propose actions and control sequences.</p></article>
+        <article class="step"><span class="num">03 / ACT</span><h3>Execute in the host</h3><p>The host applies inputs, can run private trials where supported and reports the observed consequences.</p></article>
+        <article class="step"><span class="num">04 / LEARN</span><h3>Keep useful evidence</h3><p>Retain scoped observations, verified routes and failed attempts to improve future decisions.</p></article>
+      </div>
+      <p class="loop-note">Repeat the loop. A proposed path is only a hypothesis until the host checks the outcome.</p>
+    </div>
+  </section>
+  <section class="block lab" id="experiments" aria-labelledby="experiments-title">
+    <div class="wrap">
+      <div class="section-head"><div><p class="eyebrow">02 / Experimental results</p><h2 id="experiments-title">What has it learned?</h2></div><p>These are observed outcomes from CopperScreen experiments, not a leaderboard or a guarantee of how well CopperPlay will handle a new game.</p></div>
+      <div class="evidence">
+        <article class="trial"><span class="tag">Cold run · 25 Dec 2026</span><div class="score">8,200 <small>points</small></div><h3>Rainbow Islands, Round 1</h3><p>Astra-controlled session with empty game-specific memory and no prior routes. All three lives were lost. The first round was not completed.</p><div class="outcome">Outcome: Game over in Round 1. <a style="color:var(--mint);font-weight:600" href="assets/rainbow-game-over.png">Final frame ↗</a></div></article>
+        <article class="trial"><span class="tag">Earlier practice experiment</span><div class="score">123,040 <small>points</small></div><h3>Rainbow Islands, Round 4</h3><p>Separate staged practice runs retained experience and started from verified checkpoints. The best Round 4 attempt reached the castle wall.</p><div class="outcome">Outcome: Round 4 not completed.</div></article>
+      </div>
+      <p class="note">Different starting conditions, builds and protocols: the two scores are not a controlled comparison of memory's effect. The cold-run footage is a verified replay of an actual Astra test-runner session; the introductory desktop setup is illustrative. Reasoning paused the emulator, and the replay runs at normal game speed.</p>
+      <div class="evidence-footer"><a href="https://www.reddit.com/r/codex/comments/1ytg6j8/copperscreen_140_and_copperplay_teaching_ai_to/">View the recorded demonstration ↗</a><a href="https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.6.0/CopperPlay/NAVIGATION.md">Read the navigation and evaluation notes ↗</a></div>
+      <h3 style="margin-top:30px;font-size:20px">Other game experiments</h3>
+      <div class="evidence">
+        <article class="trial"><span class="tag">Puzzle platformer</span><h3>Lemmings</h3><p>In an earlier checkpointed video-and-guide experiment, CopperPlay completed the first Fun level with 100% rescued. That test does not establish a general solution to later levels.</p></article>
+        <article class="trial"><span class="tag">Racing</span><h3>Lotus Turbo Challenge 2</h3><p>Experiments explored driving and recognizing the same bends at different speeds. A complete autonomous race has not been demonstrated.</p></article>
+      </div>
+      <div class="road">
+        <article><h3>Different goals</h3><p>Normal completion, speed, score and exploration can favour different routes. A host defines how progress is assessed.</p></article>
+        <article><h3>Learning across attempts</h3><p>Keep game-specific experience separate, reuse verified action sequences and adapt when observations no longer match.</p></article>
+        <article><h3>Open research questions</h3><p>Robust perception, long-term planning, unfamiliar games and real-time decision-making remain active challenges.</p></article>
+      </div>
+    </div>
+  </section>
+  <section class="block" id="get-started" aria-labelledby="start-title">
+    <div class="wrap">
+      <div class="section-head"><div><p class="eyebrow">03 / Try the project</p><h2 id="start-title">Two ways to get started.</h2></div><p>CopperPlay is available as a standalone library and as an experimental integration in the open-source CopperScreen Amiga emulator.</p></div>
+      <div class="split">
+        <article class="card"><p class="eyebrow">For developers</p><h3>Integrate CopperPlay</h3><p>The .NET 8 library has no package dependencies. Provide a host with observations, actions, transitions, scoring and state management.</p><pre class="code" aria-label="NuGet package installation">dotnet add package CopperPlay --version 0.6.0</pre><a class="btn primary" href="https://www.nuget.org/packages/CopperPlay/0.6.0">NuGet package ↗</a><div class="secondary-links"><a href="https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.6.0/CopperPlay/README.md">Library API ↗</a><a href="https://github.com/ilehtoranta/CopperPlay">Source ↗</a></div></article>
+        <article class="card"><p class="eyebrow">For Amiga enthusiasts</p><h3>Try CopperScreen</h3><p>Open Help → Longplay to record a game, create a private run, save a checkpoint and export a verified replay as video or a control guide. Optional AI features require your own OpenAI API key and may incur charges.</p><a class="btn primary" href="https://github.com/ilehtoranta/CopperScreen/releases/tag/v1.4.0">Download CopperScreen 1.4.0 ↗</a><div class="secondary-links"><a href="https://github.com/ilehtoranta/CopperScreen/blob/v1.4.0/docs/AI_LONGPLAY.md">Longplay guide ↗</a><a href="https://ilehtoranta.github.io/CopperScreen/">CopperScreen home ↗</a></div></article>
+      </div>
+    </div>
+  </section>
+  <section class="block" aria-labelledby="limits-title">
+    <div class="wrap boundary"><div><p class="eyebrow">04 / Scope and limitations</p><h2 id="limits-title">An experiment, not a finished player.</h2></div><p><strong>CopperPlay is still research software.</strong> It may make mistakes, stall, fail to complete a game or require assistance. The library itself performs no file, network, emulator or remote model operations; each host controls execution, persistence, API access and spending. In CopperScreen, regular emulation and manual recording work offline. The project is MIT licensed; contributions and reproducible feedback are welcome.</p></div>
+  </section>
+</main>
+<footer class="footer"><div class="wrap footer-inner"><span><strong>CopperPlay</strong> · Ilkka Lehtoranta · MIT licensed. Game artwork belongs to its respective owners.</span><span><a href="https://github.com/ilehtoranta/CopperPlay/issues">Report an issue</a> · <a href="https://github.com/ilehtoranta/CopperPlay/blob/main/LICENSE">License</a></span></div></footer>
+</body>
+</html>

@@ -47,43 +47,64 @@ public static partial class TrackContinuity
             }
             if(!Fits(q,i-1) || (q.X-p.X)*dx+(q.Y-p.Y)*dy<0 ||
                (a.X-q.X)*dx+(a.Y-q.Y)*dy<0) continue;
-            List<ObjectTrack> parts=[];
-            int start=0;
-            for(int k=i+1;k<path.Length;k++)
+            var fit=new MotionFit(a,dx,dy,times[i],dt);
+            // Preserve a supported uniform continuation. Broader hypotheses
+            // still compete with every candidate in the original search.
+            for(int pass=0;pass<2;pass++)
             {
-                if(parts.Count==0 && k-i>25) break;
-                ObjectTrack? b=null;
-                bool ambiguous=false;
-                foreach(var o in detections[k])
+                bool adaptive=pass==1;
+                List<ObjectTrack> parts=[];
+                int start=0;
+                for(int k=i+1;k<path.Length;k++)
                 {
-                    if(!Similar(a,o) || !Fits(o,k)) continue;
-                    if(b!=null) {ambiguous=true;break;}
-                    b=o;
+                    if(parts.Count==0 && k-i>25) break;
+                    ObjectTrack? b=null;
+                    bool ambiguous=false;
+                    foreach(var o in detections[k])
+                    {
+                        if(!(Similar(a,o) && Fits(o,k)) &&
+                           !(adaptive && fit.Plausible(o,times[k]))) continue;
+                        if(b!=null) {ambiguous=true;break;}
+                        b=o;
+                    }
+                    if(ambiguous) break;
+                    if(b==null)
+                    {
+                        if(parts.Count!=0)
+                        {
+                            // Do not turn a failed prediction into a successful
+                            // shorter fit by dropping a visible departure.
+                            if(adaptive && detections[k].Any(t=>Near(parts[^1],t))) parts.Clear();
+                            break;
+                        }
+                        continue;
+                    }
+                    if(k-i<8 || b.Detached || b.Id!=0 || b.Missing!=0 ||
+                       seen[k].Any(t=>Near(b,t)) || detections[k].Any(t=>!Same(b,t) && Near(b,t))) break;
+                    if(parts.Count==0) start=k;
+                    else
+                    {
+                        var prev=parts[^1];
+                        double delta=(times[k]-times[k-1])/dt;
+                        if(!adaptive && (Math.Abs(b.X-prev.X-delta*dx)>2 || Math.Abs(b.Y-prev.Y-delta*dy)>2) ||
+                           (b.X-prev.X)*dx+(b.Y-prev.Y)*dy<0) break;
+                    }
+                    parts.Add(b);
                 }
-                if(ambiguous) break;
-                if(b==null)
+                if(parts.Count<3) continue;
+                var first=parts[0];var end=parts[^1];
+                double ux=end.X-first.X,uy=end.Y-first.Y;
+                double scale=(times[start+parts.Count-1]-times[start])/dt;
+                if(dx*ux+dy*uy<=0) continue;
+                if(adaptive)
                 {
-                    if(parts.Count!=0) break;
-                    continue;
+                    if(!fit.Predicts(parts,times,start)) continue;
                 }
-                if(k-i<8 || b.Detached || b.Id!=0 || b.Missing!=0 ||
-                   seen[k].Any(t=>Near(b,t)) || detections[k].Any(t=>!Same(b,t) && Near(b,t))) break;
-                if(parts.Count==0) start=k;
-                else
-                {
-                    var prev=parts[^1];
-                    double delta=(times[k]-times[k-1])/dt;
-                    if(Math.Abs(b.X-prev.X-delta*dx)>2 || Math.Abs(b.Y-prev.Y-delta*dy)>2 ||
-                       (b.X-prev.X)*dx+(b.Y-prev.Y)*dy<0) break;
-                }
-                parts.Add(b);
+                else if(Math.Abs(ux-scale*dx)>2 || Math.Abs(uy-scale*dy)>2) continue;
+                runs.Add((a,start,parts));
+                break;
             }
-            if(parts.Count<3) continue;
-            var first=parts[0];var end=parts[^1];
-            double ux=end.X-first.X,uy=end.Y-first.Y;
-            double scale=(times[start+parts.Count-1]-times[start])/dt;
-            if(dx*ux+dy*uy<=0 || Math.Abs(ux-scale*dx)>2 || Math.Abs(uy-scale*dy)>2) continue;
-            runs.Add((a,start,parts));
+
         }
         foreach(var (a,start,parts) in runs)
         {

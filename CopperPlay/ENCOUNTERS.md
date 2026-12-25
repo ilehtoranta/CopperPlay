@@ -221,7 +221,29 @@ equal pulses ending at the observed contact field. Both orders release
 together. Window widths differ between comparisons. The callback must
 restore the same snapshot on every invocation, even after cancellation.
 
+If the timing effect is supported but ordinary screening produces no
+candidate or primary blocked contact, CopperPlay also looks for repeated
+differences in visible contact. Examples include a measured approach when
+the other route loses sight of a component, and one route leaving a
+shared overlap while the other remains in contact. The same identities
+and contact side must recur in both comparisons before the gauge response
+or at its onset. A gap on the approach side resets its history. A new
+measured separation is necessary to infer a subsequent approach.
+
+ExploratoryContacts records these leads separately from confirmed contacts
+and ordinary blocked contacts. They only authorize practice. The planner
+prefers a new approach over a difference in release timing. It starts the
+two input orders immediately, varies their durations and inserts a neutral
+field if a schedule would otherwise duplicate an earlier order. A cause
+still needs two measured contrasts meeting the ordinary attribution checks.
+An unobserved alternative is never counted as a bypass.
+
 AttributionTrial.FollowUp saves the hypothesis, plans and measurements.
+Each four-path result includes StartingGap for the selected pair at the
+last shared observation. NarrowGeometry and WideGeometry distinguish an
+already close pair, lost measurements, shared touches, and observed
+clearance. These describe the pilot or refinement, independently of
+outcome strength and any subsequent confirmation.
 For a supported timing effect with no isolated candidate, the planner
 can request up to two additional rounds of four paths each. It prefers a
 measured bypass over a partial separation and ranks response strengths

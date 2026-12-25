@@ -182,8 +182,30 @@ public sealed class ObjectAttributionTests
         var run=Assert.IsType<ContactExperiment>(trial.FollowUp);
         Assert.Empty(run.Plans[2][1].Held);
         var decision=ObjectAttribution.Assess(trial,Place);
+        Assert.Equal(blindProbe ? "lost bypass" : "touch and clearance",decision.ExperimentResult!.NarrowGeometry);
         if(blindProbe) Assert.Null(decision.Cause);
         else Assert.Equal(2,decision.Cause!.Target.Id);
+    }
+
+    [Fact]
+    public void DifferentReleaseTimesCanGuidePracticeButDoNotProveFreshImpact()
+    {
+        var origin=Trial().Origin;
+        origin[0]=origin[0] with {X=32};
+        var trial=ObjectAttribution.Experiment(Place,origin,(plan,times)=>
+        {
+            bool stay=plan[0].Held.Contains("a");
+            return times.Select(t=>
+            {
+                var objects=origin.ToArray();
+                if(!stay && t>=6) objects[0]=objects[0] with {X=20};
+                return new EncounterSample(objects,[.1],stay && t>=10 ? .7 : .5);
+            }).ToArray();
+        });
+        var result=ObjectAttribution.Assess(trial,Place);
+        Assert.Null(result.Cause);
+        Assert.Equal("different release",Assert.Single(result.PrimaryEvidence!.ExploratoryContacts).Reason);
+        Assert.Equal("already close at anchor",result.ExperimentResult!.WideGeometry);
     }
 
     [Fact]

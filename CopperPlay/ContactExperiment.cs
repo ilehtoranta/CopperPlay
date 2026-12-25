@@ -23,6 +23,24 @@ public sealed record ContactExperimentResult(string Reason,ContrastDiagnostics? 
     public ContactObservation[] Observations {get;init;}=[];
     public double? NarrowGain {get;init;}
     public double? WideGain {get;init;}
+    public double? StartingGap {get;init;}
+    public string NarrowGeometry=>Geometry(0);
+    public string WideGeometry=>Geometry(2);
+
+    // Describe the nominated pair independently of the gauge. Seeing
+    // different release times does not establish a fresh contact.
+    string Geometry(int p)
+    {
+        if(Observations.Length!=4 || StartingGap==null) return "unbound pair";
+        if(StartingGap<1.25) return "already close at anchor";
+        var a=Observations[p];var b=Observations[p+1];
+        if(a.FirstTouchField>0 && b.FirstTouchField>0) return "both touched";
+        if(a.FirstTouchField==0 && b.FirstTouchField==0)
+            return a.FirstMissingField!=0 || b.FirstMissingField!=0 ? "lost before touch" : "neither touched";
+        var other=a.FirstTouchField>0 ? b : a;
+        if(other.FirstMissingField!=0) return "lost bypass";
+        return other.MinimumGap>=1.25 ? "touch and clearance" : "near bypass";
+    }
 }
 
 public static partial class ObjectAttribution
@@ -72,12 +90,12 @@ public static partial class ObjectAttribution
     {
         AttributionResult? test=null;
         ContactObservation[] observations=[];
-        double? narrow=null,wide=null;
+        double? narrow=null,wide=null,startingGap=null;
         AttributionResult Finish(string reason,ObjectCause? cause=null)=>baseline with
         {
             Cause=cause,Reason=cause!=null ? "supported by targeted experiment" : baseline.Reason,
             ExperimentResult=new(reason,test?.PrimaryEvidence,test?.RepeatEvidence,
-                test?.Original??[],test?.Reordered??[]) {Observations=observations,NarrowGain=narrow,WideGain=wide}
+                test?.Original??[],test?.Reordered??[]) {Observations=observations,NarrowGain=narrow,WideGain=wide,StartingGap=startingGap}
         };
         // Re-evaluate the hypothesis against the original evidence. Re-tracking
         // must never silently attach a saved intervention to another pair.
@@ -101,8 +119,11 @@ public static partial class ObjectAttribution
         var first=anchors.FirstOrDefault(b=>b.Root.Id==run.FirstId);
         var second=anchors.FirstOrDefault(b=>b.Root.Id==run.SecondId);
         if(first!=null && second!=null)
+        {
+            startingGap=Gap(first.Members,second.Members);
             observations=run.Paths.Select(path=>ObserveContact(path,trial.Times,
                 baseline.PrimaryEvidence!.OnsetField,first,second)).ToArray();
+        }
         if(test.Cause is not {} cause) return Finish(test.Reason);
         if(baseline.Exposure?.Supported!=true) return Finish("unsupported original effect");
         bool Includes(bool target,int id)=>(target ? cause.Target : cause.Responder).Id==id ||

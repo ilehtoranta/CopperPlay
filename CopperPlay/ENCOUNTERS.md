@@ -149,6 +149,40 @@ anchor, initial eligibility and gauge samples stay fixed. A later
 confirmation can arrive after the gauge first changes, but only the
 measured components through onset are tested for contact.
 
+A motion pass can extend a track with three consecutive visible
+observations when the earlier passes stop. If the last two observations
+repeat, it estimates motion from the preceding change. The estimate
+only scores actual detections. Width, height, shape, colour and occupied
+area constrain each match. Both directions must have a unique winner.
+Nearby lookalikes can veto a match even outside the predicted motion.
+Assigned regions and detached fragments cannot supply a continuation.
+
+A continuation needs an uninterrupted sequence with at least two
+distinct measured positions. An incompatible immediate return of the
+original ID rejects the sequence. Accepted regions are appended to
+Additional and leave foreground tracks unchanged. Recovery requires
+raw detections from a dense capture or DetectionReplay. When the evidence
+runs out, the remaining interval stays unmeasured.
+
+Short occlusions receive a separate check after motion recovery. It uses
+two original observations before and after a gap of up to four samples.
+The returning ID must already be established on both sides. A raw component
+inside the gap must match both appearances, fall near the time-weighted
+path and agree with local motion on each axis from at least one end.
+The same measurement must win by a margin against both nearby detections
+and competing tracks. Detached and assigned components can block a match
+but cannot supply one.
+
+For thin components, a parallel strip can match the incoming motion and
+still disagree with the returning track. Cross-axis displacement, thickness
+and nearby alternatives can veto tentative continuations in longer gaps.
+A unique fixed silhouette that matches all four anchor observations can
+survive a differently shaped neighbour passing it.
+This check leaves original foreground and reserve measurements intact.
+A newly recovered measurement following a blind interval starts with zero
+velocity. No intervening positions are generated, and the normal gap checks
+still apply to contact and clearance.
+
 LostTrack is a count of pairs. One missing region can interrupt many
 comparisons. GapExpired counts a seventh missing sample, MissingAtOnset
 counts a shorter unresolved gap at the first gauge split, and

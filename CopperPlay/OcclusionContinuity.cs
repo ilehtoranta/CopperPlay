@@ -61,7 +61,8 @@ public static partial class TrackContinuity
                         Math.Abs(o.X-c.X)<=Math.Clamp(a.Width*.4,8,32) &&
                         Math.Abs(o.Y-c.Y)<=Math.Clamp(a.Height*.4,8,32) &&
                         o.Width>=a.Width*.5 && o.Width<=a.Width*2 &&
-                        o.Height>=a.Height*.5 && o.Height<=a.Height*2);
+                        o.Height>=a.Height*.5 && o.Height<=a.Height*2 &&
+                        !(SeparateFragment(a,c,o) && SeparateFragment(b,c,o)));
                 }
                 if(end-start>2 && path[i].Additional.Skip(original[i]).Any(o=>o.Id==a.Id && Conflict(o)))
                 {

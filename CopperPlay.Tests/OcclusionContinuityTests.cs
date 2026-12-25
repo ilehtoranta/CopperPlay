@@ -82,4 +82,20 @@ public sealed class OcclusionContinuityTests
         var recovered=Assert.Single(path[4].Additional);
         Assert.Equal((0,0),(recovered.Dx,recovered.Dy));
     }
+
+    [Theory]
+    [InlineData(42,true)]
+    [InlineData(53,false)]
+    public void VerticalReturnChecksBothAnchorsAgainstTheRival(int length,bool recover)
+    {
+        ObjectTrack Strip(int y,int samples,int height=60)=>new(samples==1 ? 0 : 7,5,40,y,
+            4,height,4*height,0,2,samples){Shape=65535};
+        EncounterSample[] path=[Sample(Strip(40,3)),Sample(Strip(42,4)),Sample(),
+            Sample(),Sample(Strip(48,5,66)),Sample(Strip(50,6,66))];
+        var rival=Strip(46,1,length) with {X=46};
+        TrackContinuity.Extend(path,[[],[],[],[Strip(46,1),rival],[],[]],[2,4,6,8,10,12]);
+        Assert.Empty(path[2].Additional);
+        if(recover) Assert.Equal(7,Assert.Single(path[3].Additional).Id);
+        else Assert.Empty(path[3].Additional);
+    }
 }

@@ -41,4 +41,23 @@ public sealed class MeasuredMotionTests
             Trace([x],[y],x with {Id=3}),Trace([x],[y],back:y with {Id=8,X=200})})
             Assert.All(path,s=>Assert.Empty(s.Additional));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SeparateShorterStripDoesNotVetoMeasuredMotion(bool reverse)
+    {
+        var match=Part(90,60);
+        var fragment=Part(82,55,56,2);
+        var path=Trace(reverse ? [fragment,match] : [match,fragment],[Part(100,65)]);
+        Assert.Equal(90,Assert.Single(path[3].Additional).X);
+        Assert.Equal(8,Assert.Single(path[4].Additional).Id);
+    }
+
+    [Fact]
+    public void SimilarLengthOrOverlappingStripsRemainAmbiguous()
+    {
+        foreach(var rival in new[]{Part(82,55,64,2),Part(82,60,56,2)})
+            Assert.All(Trace([Part(90,60),rival],[Part(100,65)]),s=>Assert.Empty(s.Additional));
+    }
 }

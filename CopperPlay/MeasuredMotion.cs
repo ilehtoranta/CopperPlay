@@ -2,6 +2,22 @@ namespace CopperPlay;
 
 public static partial class TrackContinuity
 {
+    // A parallel fragment outside the strip length gate cannot explain
+    // the same observation. Require a clear gap and a stable full-length
+    // measurement. Overlaps and similar-length neighbours still veto it.
+    static bool SeparateFragment(ObjectTrack anchor,ObjectTrack match,ObjectTrack other)
+    {
+        bool horizontal=anchor.Width>anchor.Height;
+        int Length(ObjectTrack o)=>horizontal ? o.Width : o.Height;
+        int Depth(ObjectTrack o)=>horizontal ? o.Height : o.Width;
+        int Across(ObjectTrack o)=>horizontal ? o.Y : o.X;
+        int length=Length(anchor);
+        if(length<=4*Depth(anchor) || Length(match)<.9*length || Length(match)>1.1*length ||
+           Length(other)>=.8*Math.Min(length,Length(match)) || other.Detached) return false;
+        int Start(ObjectTrack o)=>Across(o)-(Depth(o)-1)/2;
+        return Start(match)+Depth(match)<Start(other) || Start(other)+Depth(other)<Start(match);
+    }
+
     // Match a short sequence of raw measurements after ordinary tracking
     // stopped. A repeated display is evidence of position but not a new
     // velocity estimate. Never generate a position from the prediction.
@@ -54,7 +70,7 @@ public static partial class TrackContinuity
                     Math.Abs(o.X-a.X)<=Math.Clamp(a.Width*.4,6,32) &&
                     Math.Abs(o.Y-a.Y)<=Math.Clamp(a.Height*.4,6,32) &&
                     o.Width>=a.Width*.55 && o.Width<=a.Width*1.8 &&
-                    o.Height>=a.Height*.45 && o.Height<=a.Height*2.2;
+                    o.Height>=a.Height*.45 && o.Height<=a.Height*2.2 && !SeparateFragment(a,b,o);
                 if(current.Exists(o=>o.Id==a.Id || Same(o,b)) || byColor[a.Color].Any(Rival) ||
                    options.Count(m=>(m.Track.Id==a.Id || Same(m.Part,b)) && m.Cost<=cost+.3)!=1) continue;
                 current.Add(b with {Id=a.Id,RecoveryOnly=false,Samples=a.Samples+1,

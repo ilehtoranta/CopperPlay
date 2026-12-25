@@ -234,6 +234,15 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
                 if(length<span*.65 && 2*Math.Min(Math.Abs(predicted),Math.Abs(paused))>=span+length)
                     continue;
             }
+            // A crowded frame can push the true continuation out of the
+            // foreground list. Do not hand its identity to a dissimilar
+            // silhouette that barely overlaps either expected footprint.
+            if(candidates.Count==64 && a.Area<=candidates[^1].Area*1.25 &&
+               a.Samples>=3 && !change && a.Missing==0 && a.Shape!=0 && b.Shape!=0 &&
+               (Math.Abs(b.Width-a.Width)>a.Width*.25 || Math.Abs(b.Height-a.Height)>a.Height*.25) &&
+               System.Numerics.BitOperations.PopCount((uint)(a.Shape^b.Shape))>3 &&
+               (Math.Min(Math.Abs(dx),Math.Abs(dx+a.Dx))>=.4*(a.Width+b.Width) ||
+                Math.Min(Math.Abs(dy),Math.Abs(dy+a.Dy))>=.4*(a.Height+b.Height))) continue;
             double cost=distance+Math.Abs(a.Width-b.Width)+Math.Abs(a.Height-b.Height);
             if(change || resize || a.Missing>0)
             {

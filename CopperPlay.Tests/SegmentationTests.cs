@@ -167,4 +167,40 @@ public sealed class SegmentationTests
             Assert.Equal(63+2*i,vertical ? recovered.Height : recovered.Width);
         }
     }
+
+    [Fact]
+    public void CrowdingCannotRedirectAnEstablishedTrackToADifferentSilhouette()
+    {
+        int[] Scene(bool crowded)
+        {
+            var image=new int[256*192];
+            for(int y=16;y<24;y++) Array.Fill(image,7,y*256+16,12);
+            if(!crowded) return image;
+            // Put a larger L-shaped component and 63 unrelated regions
+            // ahead of the original in the area-ranked foreground list.
+            for(int y=25;y<35;y++)
+            for(int x=20;x<36;x++)
+                if(x<30 || y<28) image[y*256+x]=7;
+            for(int n=0;n<63;n++)
+            for(int row=0;row<10;row++)
+                Array.Fill(image,5,(50+n/12*16+row)*256+8+n%12*16,12);
+            return image;
+        }
+        var view=VisualMemory.Empty;
+        for(int i=0;i<4;i++) view=view.Observe(Scene(false),256);
+        int id=Assert.Single(view.Objects).Id;
+        List<ObjectTrack[]> raw=[];
+        List<EncounterSample> samples=[];
+        foreach(bool crowded in new[]{false,true,true})
+        {
+            view=view.ObserveWithDetections(Scene(crowded),256,raw.Add);
+            samples.Add(new(view.Objects,[],.5));
+        }
+        var path=samples.ToArray();
+        TrackContinuity.Extend(path,raw,[2,4,6]);
+        Assert.Equal(65,raw[1].Length);
+        Assert.Equal(96,raw[1][64].Area);
+        Assert.DoesNotContain(path[1].Objects,t=>t.Id==id && t.Missing==0);
+        Assert.Equal(96,Assert.Single(path[1].Additional,t=>t.Id==id).Area);
+    }
 }

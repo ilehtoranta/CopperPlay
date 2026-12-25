@@ -69,4 +69,17 @@ public sealed class OcclusionContinuityTests
         TrackContinuity.Extend(path,[[],[],[],[Part(26)],[],[]],[2,4,6,9,12,14]);
         Assert.Empty(path[3].Additional);
     }
+
+    [Fact]
+    public void RejectedStripCannotSupplyVelocityToTheNextMeasurement()
+    {
+        ObjectTrack Strip(int x,int y,int n)=>new(n==1 ? 0 : 7,5,x,y,60,4,240,0,0,n){Shape=65535};
+        EncounterSample[] path=[Sample(Strip(30,40,3)),Sample(Strip(32,43,4)),Sample(Strip(34,46,5)),
+            Sample(),Sample(),Sample(Strip(40,46,6)),Sample(Strip(42,46,7))];
+        ObjectTrack[][] raw=[[],[],[],[Strip(36,48,1)],[Strip(38,46,1)],[],[]];
+        TrackContinuity.Extend(path,raw,[2,4,6,8,10,12,14]);
+        Assert.Empty(path[3].Additional);
+        var recovered=Assert.Single(path[4].Additional);
+        Assert.Equal((0,0),(recovered.Dx,recovered.Dy));
+    }
 }

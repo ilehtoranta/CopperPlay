@@ -64,7 +64,11 @@ public static partial class TrackContinuity
                         o.Height>=a.Height*.5 && o.Height<=a.Height*2);
                 }
                 if(end-start>2 && path[i].Additional.Skip(original[i]).Any(o=>o.Id==a.Id && Conflict(o)))
-                    rejected.Add((i,a.Id));
+                {
+                    // Later tentative matches can depend on the rejected position.
+                    // Reassess the entire suffix against both original anchors.
+                    for(int j=i;j<end;j++) rejected.Add((j,a.Id));
+                }
                 if(!compatible) continue;
                 foreach(var c in detections[i])
                 {
@@ -76,6 +80,10 @@ public static partial class TrackContinuity
                 }
             }
         }
+
+        foreach(int i in rejected.Select(x=>x.Index).Distinct())
+            path[i]=path[i] with {Additional=path[i].Additional
+                .Where((o,j)=>j<original[i] || !rejected.Contains((i,o.Id))).ToArray()};
 
         foreach(var batch in proposals.GroupBy(o=>o.Index).OrderBy(g=>g.Key))
         {
@@ -89,18 +97,13 @@ public static partial class TrackContinuity
                 // checks but cannot be taken from another track.
                 if(cost>1 || conflict || c.Detached || measured.Any(o=>o.Id==a.Id || Same(o,c)) ||
                    batch.Count(m=>(m.Track.Id==a.Id || Same(m.Part,c)) && m.Cost<=cost+.5)!=1) continue;
-                var prev=rejected.Contains((i-1,a.Id)) ? null :
-                    path[i-1].Objects.Concat(path[i-1].Additional).FirstOrDefault(o=>o.Continues(a));
+                var prev=path[i-1].Objects.Concat(path[i-1].Additional).FirstOrDefault(o=>o.Continues(a));
                 extra.Add(c with {Id=a.Id,RecoveryOnly=false,FirstColor=a.FirstColor??a.Color,
                     PreviousColor=a.PreviousColor,Samples=(prev??a).Samples+1,
                     Dx=prev==null ? 0 : c.X-prev.X,Dy=prev==null ? 0 : c.Y-prev.Y});
             }
             if(extra.Count>0) path[i]=frame with {Additional=[..frame.Additional,..extra]};
         }
-
-        foreach(int i in rejected.Select(x=>x.Index).Distinct())
-            path[i]=path[i] with {Additional=path[i].Additional
-                .Where((o,j)=>j<original[i] || !rejected.Contains((i,o.Id))).ToArray()};
 
         static bool Resembles(ObjectTrack a,ObjectTrack b)
         {

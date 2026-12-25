@@ -326,13 +326,19 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
                 if(y+1<h) Visit(k+w);
             }
             bool detail=count<12 || r-l<2 || b-t<2 || r-l>w/3 || b-t>h/3;
-            if(detail && (details==null || count<8 || r==l || b==t || r-l>w/2 || b-t>h/2)) continue;
+            if(detail && (details==null || count<8 || r-l>w/2 || b-t>h/2)) continue;
             if(fields.Any(f=>l<f.X+f.Width && r>=f.X && t<f.Y+f.Height && b>=f.Y)) continue;
             (detail ? details! : parts).Add(new(0,color,(l+r)/2,(t+b)/2,r-l+1,b-t+1,count)
                 {RecoveryOnly=detail});
         }
         var selected=parts.OrderByDescending(p=>p.Area).Take(limit).ToList();
-        if(details!=null) selected.AddRange(details.OrderByDescending(p=>p.Area).Take(32));
+        if(details!=null)
+        {
+            // Reserve spare capture slots for edge-on strips. Never evict
+            // a two-dimensional component or change foreground detection.
+            selected.AddRange(details.OrderBy(p=>p.Width==1 || p.Height==1)
+                .ThenByDescending(p=>p.Area).Take(32).OrderByDescending(p=>p.Area));
+        }
         return selected;
     }
 }

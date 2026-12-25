@@ -85,4 +85,30 @@ public sealed class SegmentationTests
         Assert.Empty(view.Groups);
         Assert.Equal(1,view.NextId);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ThinRunsContinueMeasuredStripsWithoutSeedingTracks(bool vertical)
+    {
+        int[] Image(int thickness)=>vertical ? Frame(thickness,36) : Frame(36,thickness);
+        var view=VisualMemory.Empty.Observe(Image(3),192).Observe(Image(3),192);
+        var id=Assert.Single(view.Objects).Id;
+        List<ObjectTrack[]> raw=[];
+        List<EncounterSample> samples=[];
+        foreach(int thickness in new[]{3,2,1,1})
+        {
+            view=view.ObserveWithDetections(Image(thickness),192,raw.Add);
+            samples.Add(new(view.Objects,[],.5));
+        }
+        var path=samples.ToArray();
+        TrackContinuity.Extend(path,raw,[2,4,6,8]);
+        Assert.True(Assert.Single(raw[^1]).RecoveryOnly);
+        Assert.Empty(VisualMemory.Empty.ObserveWithDetections(Image(1),192,_=>{}).Objects);
+        foreach(var sample in path.Skip(2))
+        {
+            var part=Assert.Single(sample.Additional);
+            Assert.Equal((id,36),(part.Id,part.Area));
+        }
+    }
 }

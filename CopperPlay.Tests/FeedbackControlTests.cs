@@ -37,6 +37,21 @@ public sealed class FeedbackControlTests
     }
 
     [Fact]
+    public void ForkPreservesPendingInputAndCooldownWithoutSharingThem()
+    {
+        var original = new StepController(3, 2);
+        Assert.Equal(1, original.Next(0, 1));
+        var pending = original.Fork();
+        Assert.Equal(0, original.Next(1, -1));
+        var releasing = original.Fork();
+        Assert.Equal(0, original.Next(1, -1));
+        Assert.Equal(-1, original.Next(1, -1));
+        Assert.Equal(new[] { 1, 1, 0, 0, -1 }, Enumerable.Range(0, 5).Select(_ => pending.Next(0, -1)));
+        Assert.Equal(new[] { 0, 1 }, Enumerable.Range(0, 2).Select(_ => releasing.Next(1, 1)));
+        Assert.Equal(-1, original.Next(1, 1));
+    }
+
+    [Fact]
     public void MissingAcknowledgementCannotJamTheButton()
     {
         var control = new StepController(2, 1);

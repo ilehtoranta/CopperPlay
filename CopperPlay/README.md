@@ -430,7 +430,8 @@ execution, cost accounting and replay.
   larger coordinates. The deadband includes both boundaries.
 * `StepController.Next` maintains a momentary command until the observed
   level changes or the hold times out. Both events force a release before
-  retrying. Use separate instances per actuator and per simulated branch.
+  retrying. Use separate instances per actuator. Call `Fork()` alongside
+  a simulation snapshot to preserve a pending press or release delay.
 * `RolloutSearch<TState>` takes an ordered menu of up to 64 candidates.
   The host simulates each candidate from the same immutable parent and
   returns a scored child or null for a rejected trial. Higher scores win,

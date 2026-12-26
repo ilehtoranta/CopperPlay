@@ -22,7 +22,7 @@ public readonly record struct PursuitTarget(int Position, int LookAheadFields, i
 /// <summary>
 /// Hold a single step request through input latency, then release on
 /// feedback. Releasing between requests allows edge-triggered controls.
-/// Call once per field. Recreate this object after restoring a branch.
+/// Call once per field. Fork at the same instant as the simulator.
 /// </summary>
 public sealed class StepController
 {
@@ -36,6 +36,9 @@ public sealed class StepController
         maxHold = maxHoldFields;
         release = releaseFields;
     }
+
+    /// <summary>Copy any pending request, remaining hold and release delay for an independent trial.</summary>
+    public StepController Fork() => (StepController)MemberwiseClone();
 
     /// <summary>
     /// Request is −1, 0 or +1. A pending request stays latched even if

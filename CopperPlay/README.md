@@ -473,3 +473,56 @@ The search requests a fresh menu after a retry. If measured controls
 retain at least 60% of the earlier response range at the same fork,
 the planner gives that branch a one-decision preference. This tests
 whether the alternative is viable. It cannot certify route progress.
+
+## Verified practice
+
+Use one `PracticeSession` per uninterrupted training run. Derive a scope with
+`GameMemoryScope.Fingerprint` from the exact game, configuration, objective,
+origin and progress scale. Each `PracticePoint` carries a simulator digest,
+elapsed ticks, an ordered progress estimate (higher is better), and an optional
+map region. A score or a screenshot cannot serve as a digest.
+
+```csharp
+var session = new PracticeSession(scope, origin, stride: 8);
+var budget = new PracticeBudget(Deadline: 2400, Reserve: 160);
+var restart = session.Begin(scope, budget);
+if (restart is null) return;
+// Restore the selected episode's journal through restart.Point.
+PracticeFrontier.Check(restart, restoredField, restoredDigest);
+var effort = session.Effort(scope, observedPrefix, stalled: 0, recentLosses: 0);
+// Simulate on clones. After playing, independently replay from the origin.
+// Both lists include the full prefix, restart and terminal observations.
+session.Verify(scope, observedPath, replayedPath, margin: 32, confirmedLoss: lostLife);
+```
+
+The host keeps journals indexed by episode (zero is the origin), enforces
+the runtime budget and verifies inputs and outcomes in its simulator.
+Call `Cancel` on an interrupted attempt. `Verify` checks matching observations
+but cannot prove that the host actually performed an independent replay.
+Only confirmed losses train `DangerMemory`. A timeout, veto or ambiguous result
+is not a confirmed loss. Enable `sharedClock` only for comparable elapsed times
+from the same origin. The returned effort is a search suggestion.
+
+* `ScreenSession` accepts RGB frames, permitted input names and a host-defined
+  cadence. Use `Applied` for delayed acknowledgements. Credit a transition
+  only after a complete confirmed interval. Include `@click` to allow a
+  detected UI target and read `Target` for its coordinates.
+* `PlaceIndex`, `MapFeedback` and `LandmarkForecast` match recent observations
+  against a reference and identify the next annotated region. `MotionRunDetector`
+  and `MotionRunMap` compare accumulated signed motion across variable speeds.
+  Visual similarities can guide exploration but never authorize a restart.
+* `SuccessfulMoves` and `AdaptivePlanner` propose digital holds from scoped
+  demonstrations. `PracticeDecision` accepts a delayed option index once per
+  simulated batch, limited to its two leading safe options. Recheck the
+  actual anchor and execute only the corresponding original simulated plan.
+  Discard an invalid decision or an empty safe set. Keep a separate decision
+  per batch. A stale preference falls back to local ranking.
+* `PracticeFrontier` retains verified alternatives. `RoutePortfolio` interleaves
+  independent searches. `RouteAcceleration` tests shorter control sequences.
+  `MilestoneSearch` compares splits and suggests input ranges for simulation.
+  `RecoverySearch` ranks sustained progress across several windows.
+  These lower-level components accept independently verified paths only.
+  Continue using `ProgressGraph` for durable outcomes and objective selection.
+* `FailureMemory.Encode` returns bounded versioned bytes. Persist atomically
+  in host storage and restore with `FailureMemory.Open` in the same scope.
+  In-progress decisions and pending transitions remain local to the session.

@@ -416,3 +416,32 @@ The search requests a fresh menu after a retry. If measured controls
 retain at least 60% of the earlier response range at the same fork,
 the planner gives that branch a one-decision preference. This tests
 whether the alternative is viable. It cannot certify route progress.
+
+## Feedback between model decisions
+
+The development package advertises `CopperPlaySupportsFeedbackControl`.
+A model can choose a target and a menu of maneuvers for a whole stretch of
+play. The host samples the guest once per field and retains ownership of
+execution, cost accounting and replay.
+
+* `PursuitTarget.Steer` projects the observed position using the displacement
+  expected from the current steering input after release. Supply momentum
+  in position units per field. A positive result requests motion towards
+  larger coordinates. The deadband includes both boundaries.
+* `StepController.Next` maintains a momentary command until the observed
+  level changes or the hold times out. Both events force a release before
+  retrying. Use separate instances per actuator and per simulated branch.
+* `RolloutSearch<TState>` takes an ordered menu of up to 64 candidates.
+  The host simulates each candidate from the same immutable parent and
+  returns a scored child or null for a rejected trial. Higher scores win,
+  ties favor the earlier move and a terminal child ends evaluation. The
+  stopping predicate sees the number tested in this call and best score
+  so far. Rewind restores one parent and excludes the selected action and
+  rejected actions there. Runners-up remain eligible for re-evaluation.
+  Keep the menu order and simulation deterministic at each parent.
+  The history bound limits retained parents. The host still needs limits
+  on trials, fields and model requests.
+
+A selected rollout describes a prediction. Check its input history by
+replaying from the original guest and compare the resulting state before
+accepting the recording. Establish game completion separately.

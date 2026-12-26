@@ -22,6 +22,7 @@ public sealed record ColdReplay(int Matched, bool Exact, bool Completed);
 public sealed class ColdSearch<T>
 {
     private readonly EpisodeSearch<T> tree;
+    private readonly LessonRecall<T>? recall;
     private readonly List<ColdEvidence> observations = [];
     private readonly List<double> peaks = [];
     private readonly List<int> visits = [], losses = [], children = [];
@@ -43,6 +44,13 @@ public sealed class ColdSearch<T>
         Record(0,origin);
     }
 
+    // Opt in explicitly. The ordinary constructor remains a session-independent cold search.
+    public ColdSearch(EpisodeSearch<T> episode, ColdEvidence origin, LessonLibrary lessons,
+        LessonContext context, Func<T,string> inputKey) : this(episode, origin)
+    {
+        recall = new(lessons, context, inputKey, origin.State, episode.Positions[0].Result.After);
+    }
+
     private static (string,string,string,string) Key(ColdEvidence e, Experiment<T> a) =>
         (e.State,a.Control,a.Target,a.Timing);
 
@@ -61,6 +69,7 @@ public sealed class ColdSearch<T>
             node.Action.Inputs.Length==0 || node.Action.Inputs.Length!=node.Result.Pictures.Length ||
             Terminal(parent) || observations[parent].Goal)
             throw new ArgumentException("Invalid branch.");
+        recall?.Record(id,node,evidence.State);
         observations.Add(evidence);
         peaks.Add(id==0 ? evidence.Progress : Math.Max(peaks[parent],evidence.Progress));
         visits.Add(0);
@@ -208,7 +217,10 @@ public sealed class ColdSearch<T>
         }
         var candidates=Enumerable.Range(0,observations.Count)
             .Where(i=>!closed.Contains(i) && observations[i].Failure==null && tree.Positions[i].Depth<limits.Depth)
-            .OrderByDescending(i=>i==preferred).ThenByDescending(Priority).ThenBy(i=>children[i]).ThenByDescending(i=>i);
+            .OrderByDescending(i=>i==preferred)
+            .ThenByDescending(i=>recall!=null && children[i]==0 && !observations[i].SuspectedStall && recall.HasSuccess(i))
+            .ThenByDescending(Priority).ThenBy(i=>children[i]).ThenByDescending(i=>i);
+        ExperimentRequest<T>? fallback=null;
         foreach(int i in candidates)
         {
             var n=tree.Positions[i];
@@ -218,16 +230,25 @@ public sealed class ColdSearch<T>
             // Sample a passive interval when multiple controls appear unresponsive.
             bool passive=unresponsive.Count>=2 && observations[i].Progress==observations[0].Progress;
             var next=choices.Where(a=>a.Inputs.Length>0 && !tried.Contains(Key(observations[i],a)))
-                .OrderBy(a=>risks.GetValueOrDefault(Key(observations[i],a)))
-                .ThenBy(a=>unresponsive.GetValueOrDefault((a.Control,a.Target,a.Timing)))
-                .ThenByDescending(a=>passive && a.Control=="wait")
-                .ThenBy(a=>explore || Plateau(i)>0 ? attempts.GetValueOrDefault((a.Control,a.Target,a.Timing)) : 0)
+                .Select(a=>(Action:a,Preference:recall?.Preference(i,n.Depth,a) ?? 0))
+                .OrderBy(x=>x.Preference<0)
+                .ThenBy(x=>risks.GetValueOrDefault(Key(observations[i],x.Action)))
+                .ThenByDescending(x=>x.Preference)
+                .ThenBy(x=>unresponsive.GetValueOrDefault((x.Action.Control,x.Action.Target,x.Action.Timing)))
+                .ThenByDescending(x=>passive && x.Action.Control=="wait")
+                .ThenBy(x=>explore || Plateau(i)>0 ? attempts.GetValueOrDefault((x.Action.Control,x.Action.Target,x.Action.Timing)) : 0)
                 .FirstOrDefault();
-            if(next!=null)
-                return new(i,next,i==preferred ? "investigate failure" : explore ? "explore" : "extend progress");
-            closed.Add(i);
+            if(next.Action==null) { closed.Add(i); continue; }
+            if(next.Preference<0)
+            {
+                // Try another legal branch first. Leave this node open for a deliberate retry.
+                fallback??=new(i,next.Action,"retry confirmed failure");
+                continue;
+            }
+            return new(i,next.Action,next.Preference>0 ? "recall verified route" :
+                i==preferred ? "investigate failure" : explore ? "explore" : "extend progress");
         }
-        return null;
+        return fallback;
     }
 
     public ColdStep<T>[] Route(int id)
@@ -267,5 +288,20 @@ public sealed class ColdSearch<T>
                 return new(i,false,false);
         bool exact=!pictures.MoveNext();
         return new(path.Length,exact,exact && observations[id].Goal && confirmGoal());
+    }
+
+    /// <summary>
+    /// Replay from the original snapshot and independently confirm the recorded goal or failure.
+    /// Returns true only for newly stored evidence. A failed verification teaches nothing.
+    /// </summary>
+    public bool VerifyAndLearn(int id, LessonProof proof, Func<T[],IEnumerable<ColdStep<T>>> replay,
+        Func<bool> confirmOutcome)
+    {
+        if (recall == null) throw new InvalidOperationException("Start the search with a lesson library.");
+        var outcome = observations[id];
+        if (id == 0 || outcome.SuspectedStall || (!outcome.Goal && outcome.Failure == null) ||
+            tree.Positions[id].Depth > LessonLibrary.MaxSteps) return false;
+        var inputs = Route(id).Select(s => s.Input).ToArray();
+        return recall.VerifyAndRemember(id, tree, proof, outcome.Failure, replay(inputs), confirmOutcome);
     }
 }

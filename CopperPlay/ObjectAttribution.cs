@@ -34,10 +34,13 @@ public sealed class ContrastDiagnostics
     public int SeparatedAfterSharedContact {get;internal set;}
     public ContactStructure? Structure {get;internal set;}
     public int ResponseAcrossLayers {get;internal set;}
+    public int BoundedCameraResponses {get;internal set;}
     internal List<UnresolvedContact> LayerContacts {get;}=[];
     // A newly resolved responder can still touch several objects. Retain
     // the original pair order for designing and replaying isolation tests.
-    internal IEnumerable<UnresolvedContact> Hypotheses=>Unresolved.Concat(LayerContacts);
+    internal IEnumerable<UnresolvedContact> Hypotheses=>Unresolved.Concat(LayerContacts).Concat(ProbeCandidates);
+    internal List<UnresolvedContact> ProbeCandidates {get;}=[];
+    public IReadOnlyList<UnresolvedContact> ExploratoryContacts=>ProbeCandidates;
     public int ExtendedClearance {get;internal set;}
     public int ResponseFromApproach {get;internal set;}
     public int MissingBypassMeasurement {get;internal set;}
@@ -50,6 +53,9 @@ public sealed class ContrastDiagnostics
 }
 public sealed record AttributionResult(ObjectCause? Cause,string Reason)
 {
+    public PairMotion[] Motions {get;init;}=[];
+    internal bool Animated(int a,int b)=>Motions.Any(m=>m.Relation==ContactRelation.SharedObject && m.Matches(a,b));
+    public BypassEvidence? Bypass {get;init;}
     public ContactExperimentResult? ExperimentResult {get;init;}
     public ExposureEvidence? Exposure {get;init;}
     public int LateTracks {get;init;}
@@ -61,6 +67,7 @@ public sealed record AttributionResult(ObjectCause? Cause,string Reason)
 }
 public sealed record AttributionTrial(ObjectTrack[] Origin,int[] Times,EncounterSample[][] Paths)
 {
+    public BypassAttempt[] Bypasses {get;init;}=[];
     public ContactExperiment? FollowUp {get;init;}
     public ObjectGroup[] OriginGroups {get;init;}=[];
     // Preserve the inconclusive short comparison when a longer one was run.
@@ -103,14 +110,19 @@ public static partial class ObjectAttribution
 
     // Match duration and control exposure in the second contrast. All paths
     // share deadlines. Each pair gets the same release interval.
+    public static int[] ObservationFields(int duration)
+    {
+        var marks=EncounterProbe.Deadlines(duration);
+        return marks.Concat(Enumerable.Range(1,marks[^1]/2).Select(i=>2*i)).Distinct().Order().ToArray();
+    }
+
     public static AttributionTrial Experiment(PlaceEffect effect,ObjectTrack[] origin,
         Func<InputSegment[],int[],EncounterSample[]> sample,CancellationToken cancel=default)
     {
         if(!EncounterMemory.Valid(effect)) throw new ArgumentException("Invalid route contrast.");
         int n=effect.First.Fields;
-        var marks=EncounterProbe.Deadlines(n);
-        int[] times=marks.Concat(Enumerable.Range(1,marks[^1]/2).Select(i=>2*i)).Distinct().Order().ToArray();
-        var release=new InputSegment([],marks[^1]-n,0,0);
+        var times=ObservationFields(n);
+        var release=new InputSegment([],times[^1]-n,0,0);
         var a=effect.First with {Fields=n/2};
         var b=effect.Second with {Fields=n-n/2};
         InputSegment[][] plans=[[effect.First,release],[effect.Second,release],[a,b,release],[b,a,release]];
@@ -125,7 +137,7 @@ public static partial class ObjectAttribution
 
         // A short pulse can fall below the system's response time. Keep
         // equal exposure, the original observation horizon and a free tail.
-        var tail=release with {Fields=marks[^1]-2*n};
+        var tail=release with {Fields=times[^1]-2*n};
         var ab=sample([effect.First,effect.Second,tail],[..times]);
         cancel.ThrowIfCancellationRequested();
         var ba=sample([effect.Second,effect.First,tail],[..times]);
@@ -427,7 +439,8 @@ public static partial class ObjectAttribution
                 bool layered=false;
                 if(response[k].Count==0 && k>=approachStart+2)
                 {
-                    leader=CameraAgreement(leftPath,rightPath,k,i,j);
+                    leader=CameraAgreement(leftPath,rightPath,k,i,j,out bool bounded);
+                    if(bounded) stats.BoundedCameraResponses++;
                     if(leader!=0) {stats.ResponseAcrossLayers++;layered=true;}
                 }
                 if(leader==0 && !grouped && k>=approachStart+2 &&
@@ -541,8 +554,9 @@ public static partial class ObjectAttribution
     public static AttributionResult Assess(AttributionTrial trial,PlaceEffect effect)
     {
         var result=Evaluate(trial,effect,false);
-        return trial.FollowUp is {} follow && result.Cause==null
-            ? EvaluateExperiment(trial,effect,result,follow) : result;
+        if(trial.FollowUp is {} follow && result.Cause==null)
+            result=EvaluateExperiment(trial,effect,result,follow);
+        return trial.Bypasses.Length==0 ? result : result with {Bypass=VerifyBypasses(trial,effect,result)};
     }
 
     static AttributionResult Evaluate(AttributionTrial trial,PlaceEffect effect,bool targeted)
@@ -571,16 +585,32 @@ public static partial class ObjectAttribution
         var reordered=Contrast(trial,2,effect,tracks,bodies,repeat,out var secondReason,targeted);
         primary.Outcome=original.Count==1 ? "single candidate" : reason;
         repeat.Outcome=reordered.Count==1 ? "single candidate" : secondReason;
+        PairMotion[] motions=[];
         static ContactCandidate Candidate(Contact c)=>new(c.Target.Id,c.Responder.Id,c.Time,c.Onset,c.Gain);
         AttributionResult Result(ObjectCause? cause,string decision)=>new(cause,decision)
         {
-            Exposure=exposure,
+            Motions=motions,Exposure=exposure,
             AnchorField=start==0 ? 0 : trial.Times[start-1],
             LateTracks=tracks.LateCount,
             PrimaryEvidence=primary,RepeatEvidence=repeat,
             Original=original.Select(Candidate).ToArray(),
             Reordered=reordered.Select(Candidate).ToArray()
         };
+        if(!targeted && exposure.Supported && original.Count==0 && reordered.Count==0 &&
+           primary.Unresolved.Count==0 && primary.OnsetField>0 && repeat.OnsetField>0)
+            DiscoverProbes(trial,tracks,bodies,primary,repeat);
+        motions=Motions(trial,tracks,bodies,original.Concat(reordered),primary.Hypotheses);
+        bool Animated(Contact c)=>motions.Any(m=>m.Relation==ContactRelation.SharedObject &&
+            m.Matches(c.Target.Id,c.Responder.Id));
+        // Removing a component animation must not turn a simultaneous
+        // alternative into an isolated cause.
+        int rejected=original.RemoveAll(Animated)+reordered.RemoveAll(Animated);
+        if(rejected>0)
+        {
+            if(primary.Outcome=="single candidate" && original.Count==0) primary.Outcome="component animation";
+            if(repeat.Outcome=="single candidate" && reordered.Count==0) repeat.Outcome="component animation";
+            return Result(null,"component animation");
+        }
         bool Grouped(int id)=>bodies.Any(o=>o.Root.Id==id && o.Members.Length>1);
         bool compound=!original.Concat(reordered).Any(c=>Grouped(c.Target.Id) || Grouped(c.Responder.Id)) &&
             Consolidate(original,reordered,tracks,trial.Times,primary.Structure,repeat.Structure);

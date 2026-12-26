@@ -16,10 +16,12 @@ public sealed record DetectionReplay(VisualMemory View,int Interval,ObjectTrack[
         var probes=trial.FollowUp?.Probes??[];
         int probeOffset=offset+(trial.FollowUp==null ? 0 : 4*(1+rounds.Length));
         var isolation=trial.FollowUp?.Isolation??[];
-        if(isolation.Length>ObjectAttribution.MaxIsolationProbes ||
+        int bypassOffset=probeOffset+probes.Length+isolation.Length;
+        if(trial.Bypasses.Length>ObjectAttribution.MaxBypassAttempts ||
+           isolation.Length>ObjectAttribution.MaxIsolationProbes ||
            probes.Length>ObjectAttribution.MaxContactProbes ||
            rounds.Length>ObjectAttribution.MaxRefinements || rounds.Any(r=>r.Paths.Length!=4) ||
-           Detections.Length!=probeOffset+probes.Length+isolation.Length ||
+           Detections.Length!=bypassOffset+trial.Bypasses.Length ||
            trial.FollowUp is {Paths.Length:not 4} || trial.Paths.Length!=4 ||
            !View.Objects.SequenceEqual(trial.Origin))
             throw new InvalidDataException("Mismatched detection capture.");
@@ -55,6 +57,7 @@ public sealed record DetectionReplay(VisualMemory View,int Interval,ObjectTrack[
         return trial with
         {
             OriginGroups=View.Groups,
+            Bypasses=trial.Bypasses.Select((p,i)=>p with {Path=Trace(bypassOffset+i,p.Path)}).ToArray(),
             FollowUp=trial.FollowUp is {} follow ? follow with
             {
                 Isolation=isolation.Select((p,i)=>p with {Path=Trace(probeOffset+probes.Length+i,p.Path)}).ToArray(),

@@ -56,6 +56,50 @@ public static partial class ObjectAttribution
             .Where(body=>body.Start==common).ToArray();
     }
 
+    // An unrelated object can end the shared prefix before the pair arrives.
+    // Use local IDs only to measure the intervention and guide refinement.
+    // These observations never extend the anchors used for causal promotion.
+    static ContactObservation[] ObserveArrivals(AttributionTrial trial,ContactExperiment run,
+        ContactBody[] anchors,int limit,int onset)
+    {
+        var all=trial with {Paths=[..trial.Paths,..run.Paths]};
+        int common=SharedPrefix(all);
+        if(common>=trial.Times.Length || trial.Times[common]>=limit) return [];
+        var bindings=AttributionTracks.Bind(all,common,limit);
+        ContactBody? Local(int id,int p)
+        {
+            if(anchors.FirstOrDefault(b=>b.Root.Id==id) is {} anchor) return anchor;
+            var b=bindings.FirstOrDefault(b=>b.Track.Id==id && b.Start>common);
+            if(b==null) return null;
+            var path=all.Paths[p];
+            var local=b.Local[p];
+            for(int i=b.Start-2;i<b.Start;i++)
+            {
+                var canonical=trial.Paths[0][i].Objects.Single(o=>o.Id==id);
+                var sample=path[i];
+                if(sample.Objects.Single(o=>o.Id==local).Shape!=canonical.Shape ||
+                   sample.Groups.Any(g=>g.Parts.Any(o=>o.Id==local))) return null;
+            }
+            var track=path[b.Start-1].Objects.Single(o=>o.Id==local);
+            return new(track,b.Start,[track]);
+        }
+
+        List<ContactObservation> observations=[];
+        for(int p=0;p<all.Paths.Length;p++)
+        {
+            var path=all.Paths[p];
+            var a=Local(run.FirstId,p);
+            var b=Local(run.SecondId,p);
+            if(a==null || b==null) return [];
+            int start=Math.Max(a.Start,b.Start);
+            if(Align(a,path,start) is not {} first || Align(b,path,start) is not {} second ||
+               Gap(first.Members,second.Members)<1.25) return [];
+            if(p>=trial.Paths.Length)
+                observations.Add(ObserveContact(path,trial.Times,onset,first,second));
+        }
+        return observations.ToArray();
+    }
+
     static bool SamePlan(InputSegment[] a,InputSegment[] b)=>a.Length==b.Length &&
         a.Zip(b).All(t=>t.First.Fields==t.Second.Fields && t.First.X==t.Second.X &&
             t.First.Y==t.Second.Y && DemonstrationPolicy.Same(t.First,t.Second));
@@ -103,6 +147,8 @@ public static partial class ObjectAttribution
         if(first!=null && second!=null)
             observations=run.Paths.Select(path=>ObserveContact(path,trial.Times,
                 baseline.PrimaryEvidence!.OnsetField,first,second)).ToArray();
+        else
+            observations=ObserveArrivals(trial,run,anchors,limit,baseline.PrimaryEvidence!.OnsetField);
         if(test.Cause is not {} cause) return Finish(test.Reason);
         if(baseline.Exposure?.Supported!=true) return Finish("unsupported original effect");
         bool Includes(bool target,int id)=>(target ? cause.Target : cause.Responder).Id==id ||

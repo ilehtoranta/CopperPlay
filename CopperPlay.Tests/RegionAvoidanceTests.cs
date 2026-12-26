@@ -117,8 +117,34 @@ public sealed class RegionAvoidanceTests
             var shell=raw.Single(o=>o.Color==1 && o.Width==21);
             var distance=shell.Regions!.Single(r=>r.Color==2);
             Assert.Equal(0,distance.Edges);
-            Assert.True(distance.Distance>=3);
+            Assert.Equal(7,distance.Distance);
             Assert.Equal(6,raw.Single(o=>o.Color==1 && o.Width==4).Regions!.Single(r=>r.Color==2).Edges);
+        });
+    }
+
+    [Fact]
+    public void ClippedMeasurementsAgreeWithPixelDistances()
+    {
+        int[] pixels=new int[Width*80];
+        List<int> subject=[];
+        for(int y=0;y<18;y++)
+        for(int x=0;x<=y;x++)
+        {
+            subject.Add(y*Width+x);
+            pixels[y*Width+x]=1;
+        }
+        int[] targets=[17,31,32,49,49*Width+17,50*Width+17,30*Width+40,11*Width+12];
+        for(int i=0;i<targets.Length;i++) pixels[targets[i]]=i+2;
+        VisualMemory.Empty.ObserveWithDetections(pixels,Width,raw=>
+        {
+            var distances=raw.Single(o=>o.Color==1).Regions!;
+            for(int i=0;i<targets.Length;i++)
+            {
+                int k=targets[i];
+                int expected=subject.Min(p=>Math.Max(Math.Abs(p%Width-k%Width),Math.Abs(p/Width-k/Width)));
+                if(expected>32) Assert.DoesNotContain(distances,r=>r.Color==i+2);
+                else Assert.Equal(expected,distances.Single(r=>r.Color==i+2).Distance);
+            }
         });
     }
 }

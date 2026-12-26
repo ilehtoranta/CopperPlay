@@ -448,6 +448,37 @@ approach or a later change of direction cannot satisfy this check. A
 positive result cannot supply a missing response, promote a cause or
 authorize a control.
 
+### Avoidance of a visible region
+
+A coloured part of the scene may split or join other parts as the view
+changes. AttributionResult.RegionAvoidances tests a different question.
+Did the same tracked body touch pixels of a given colour on one hold and
+stay clear on two distinct approaches? The region includes every pixel of
+that colour, even when the pixels are disconnected. It has no object ID.
+
+ObserveWithDetections measures up to 64 ordinary components. For each
+connected component it counts shared horizontal and vertical pixel edges
+and records the nearest pixel of each other colour within 32 pixels
+(Chebyshev distance). These measurements stay in the raw detections.
+Reobserve restores them for comparison. Missing measurements, ambiguous
+components and patches with more than 64 other colours cannot certify a
+gap. Older captures without these measurements still support pair analysis.
+
+The subject and all its parts must remain visible from a common anchor.
+After a closing approach, at least three edges must touch on each of two
+consecutive samples. The other hold and a reordered input must each stay
+at least three pixels clear at every sample through the final observation.
+Their controls and measured approaches must diverge before contact.
+FromField and ThroughField delimit the sampled interval. Unsampled fields
+are unknown.
+
+This visual check spans the trial even when a measured response starts
+before the touch. A result cannot establish an object pair, a physical
+collision, a gameplay benefit or the cause of the response. It does not
+change control selection or learned effects.
+
+### Refining a supported timing effect
+
 For a supported timing effect with no isolated candidate, the planner
 can request up to two additional rounds of four paths each. It prefers a
 measured bypass over a partial separation and ranks response strengths

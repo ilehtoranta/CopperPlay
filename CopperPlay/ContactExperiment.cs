@@ -57,7 +57,7 @@ public static partial class ObjectAttribution
         {
             if(a.Read(path[i]) is not {} p || b.Read(path[i]) is not {} q)
             {
-                if(touch==0 && x.Length==1 && y.Length==1 && times[i]<onset &&
+                if(touch==0 && x.Length==1 && y.Length==1 &&
                    SeparatedThrough(path,path,i,Array.FindLastIndex(times,t=>t<=onset),x[0],y[0],out var gap))
                     return new(0,0,Math.Min(min??gap,gap));
                 return new(touch,times[i],min);

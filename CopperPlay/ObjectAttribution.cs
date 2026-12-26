@@ -61,6 +61,7 @@ public sealed record AttributionResult(ObjectCause? Cause,string Reason)
     public PairMotion[] Motions {get;init;}=[];
     internal bool Animated(int a,int b)=>Motions.Any(m=>m.Relation==ContactRelation.SharedObject && m.Matches(a,b));
     public BypassEvidence? Bypass {get;init;}
+    public VerifiedAvoidance? Avoidance {get;init;}
     public ContactExperimentResult? ExperimentResult {get;init;}
     public ExposureEvidence? Exposure {get;init;}
     public int LateTracks {get;init;}
@@ -121,16 +122,22 @@ public static partial class ObjectAttribution
         return marks.Concat(Enumerable.Range(1,marks[^1]/2).Select(i=>2*i)).Distinct().Order().ToArray();
     }
 
+    static InputSegment[][] ComparisonPlans(PlaceEffect effect,int horizon,bool extended)
+    {
+        int n=effect.First.Fields;
+        var release=new InputSegment([],horizon-n,0,0);
+        var a=extended ? effect.First : effect.First with {Fields=n/2};
+        var b=extended ? effect.Second : effect.Second with {Fields=n-n/2};
+        var tail=extended ? release with {Fields=horizon-2*n} : release;
+        return [[effect.First,release],[effect.Second,release],[a,b,tail],[b,a,tail]];
+    }
+
     public static AttributionTrial Experiment(PlaceEffect effect,ObjectTrack[] origin,
         Func<InputSegment[],int[],EncounterSample[]> sample,CancellationToken cancel=default)
     {
         if(!EncounterMemory.Valid(effect)) throw new ArgumentException("Invalid route contrast.");
-        int n=effect.First.Fields;
-        var times=ObservationFields(n);
-        var release=new InputSegment([],times[^1]-n,0,0);
-        var a=effect.First with {Fields=n/2};
-        var b=effect.Second with {Fields=n-n/2};
-        InputSegment[][] plans=[[effect.First,release],[effect.Second,release],[a,b,release],[b,a,release]];
+        var times=ObservationFields(effect.First.Fields);
+        var plans=ComparisonPlans(effect,times[^1],false);
         var paths=plans.Select(plan=>
         {
             cancel.ThrowIfCancellationRequested();
@@ -142,10 +149,10 @@ public static partial class ObjectAttribution
 
         // A short pulse can fall below the system's response time. Keep
         // equal exposure, the original observation horizon and a free tail.
-        var tail=release with {Fields=times[^1]-2*n};
-        var ab=sample([effect.First,effect.Second,tail],[..times]);
+        var longer=ComparisonPlans(effect,times[^1],true);
+        var ab=sample(longer[2],[..times]);
         cancel.ThrowIfCancellationRequested();
-        var ba=sample([effect.Second,effect.First,tail],[..times]);
+        var ba=sample(longer[3],[..times]);
         cancel.ThrowIfCancellationRequested();
         trial=new(origin,times,[paths[0],paths[1],ab,ba]) {ShortComparison=[paths[2],paths[3]]};
         return Target(trial,effect,sample,cancel);
@@ -223,7 +230,8 @@ public static partial class ObjectAttribution
 
     // A group label can disappear when the parts change shape. Clearance
     // still follows if every original member stays measured and every sweep
-    // stays separated. This cannot nominate a contact or verify its bypass.
+    // stays separated. A single-component pair can also have continuous
+    // raw support while a foreground identity is temporarily absent.
     static bool ClearThrough(EncounterSample[] path,int start,int onset,ContactBody a,ContactBody b,
         ObjectTrack[] p,ObjectTrack[] q)
     {
@@ -238,7 +246,9 @@ public static partial class ObjectAttribution
             var frame=path[k];
             var left=a.Clearance(frame);
             var right=b.Clearance(frame);
-            if(left==null || right==null) return false;
+            if(left==null || right==null)
+                return p.Length==1 && q.Length==1 &&
+                    SeparatedThrough(path,path,k,onset,p[0],q[0],out _);
             // SweptGap deliberately ignores large jumps for contact detection.
             // Its endpoint alone cannot prove clearance. Require a separating
             // axis with the same ordering at both ends of each interval.
@@ -375,7 +385,7 @@ public static partial class ObjectAttribution
                     // can prove contact or avoidance. Reject a visible near
                     // encounter on the other route while the pair is lost.
                     gap++;
-                    if(!grouped && !recovered && k==onset && gap>=2 &&
+                    if(!grouped && !recovered && k==onset &&
                        SeparatedThrough(x,trial.Paths[index],k-gap+1,onset,px[0],qx[0],out _) &&
                        SeparatedThrough(y,trial.Paths[index+1],k-gap+1,onset,py[0],qy[0],out _))
                     {
@@ -504,7 +514,7 @@ public static partial class ObjectAttribution
                                 break;
                             }
                         }
-                        if(!grouped && l<onset && SeparatedThrough(left<right ? y : x,
+                        if(!grouped && SeparatedThrough(left<right ? y : x,
                             trial.Paths[index+(left<right ? 1 : 0)],l,onset,priorA[0],priorB[0],out _))
                         {
                             stats.ExtendedClearance++;
@@ -575,7 +585,8 @@ public static partial class ObjectAttribution
         var result=Evaluate(trial,effect,false);
         if(trial.FollowUp is {} follow && result.Cause==null)
             result=EvaluateExperiment(trial,effect,result,follow);
-        return trial.Bypasses.Length==0 ? result : result with {Bypass=VerifyBypasses(trial,effect,result)};
+        if(trial.Bypasses.Length!=0) result=result with {Bypass=VerifyBypasses(trial,effect,result)};
+        return ConfirmAvoidance(trial,effect,result) is {} avoidance ? result with {Avoidance=avoidance} : result;
     }
 
     static AttributionResult Evaluate(AttributionTrial trial,PlaceEffect effect,bool targeted)

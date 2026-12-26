@@ -430,6 +430,24 @@ experiments. Neither visual separation nor its measured gain is independent
 confirmation of the effect's cause, and neither authorizes a performance
 input.
 
+### Independent verification of avoidance
+
+AttributionResult.Avoidance reports a geometric result. A single isolated
+contact on a simple hold must have a measured clear alternative on the other
+hold. CopperPlay checks the same anchored pair through the original response
+onset on a second clear path, using a reordered control sequence or a
+validated matched bypass. ContactPath identifies the original hold.
+ReorderedPath or BypassAttempt identifies the independent observation.
+ThroughField bounds the claim even when the path continues for longer.
+
+The validating controls must differ from both original holds before contact.
+Samples during identical inputs must agree. The two clear approaches must
+show different relative positions of the roots by at least two pixels on
+one axis before contact. Camera motion, a changed silhouette, a copied
+approach or a later change of direction cannot satisfy this check. A
+positive result cannot supply a missing response, promote a cause or
+authorize a control.
+
 For a supported timing effect with no isolated candidate, the planner
 can request up to two additional rounds of four paths each. It prefers a
 measured bypass over a partial separation and ranks response strengths
@@ -1069,6 +1087,18 @@ pixel density. A returning track or two distinct, nearly full measurements
 after onset must confirm the band. Crossing sides, losing both objects,
 missing a required sample or finding conflicting ownership stops the check.
 These measurements cannot establish contact or supply a motion estimate.
+
+Single-sample interruptions require the same raw support as longer gaps.
+For a narrow region shrinking against a fixed edge, three tracked
+observations must establish the contraction. A single unassigned component
+must keep that edge, depth and transverse position while shrinking by at
+most one quarter per sample. Two distinct measurements after onset must
+continue the contraction. This verifies separation only across the narrow
+axis through onset. No component receives a replacement identity.
+
+Matched bypasses use the same gap checks. A path that remains measurable
+through onset but loses support later can only establish partial clearance.
+FullRecovery requires evidence through the final sample.
 
 ClearedAcrossGap counts pairs excluded on both routes through onset.
 ExtendedClearance includes bypasses verified using these checks. These

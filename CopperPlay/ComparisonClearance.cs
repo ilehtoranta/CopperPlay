@@ -47,7 +47,7 @@ public static partial class ObjectAttribution
            VisiblePart(path[first-2],anchor) is not {} prior || !SimilarPart(anchor,prior)) return null;
         int end=first;
         while(end<path.Length && end-first<MaxPairGap && VisiblePart(path[end],anchor)==null) end++;
-        if(end-first<2 || end+1>=path.Length ||
+        if(end+1>=path.Length ||
            VisiblePart(path[end],anchor) is not {} back || back.Samples<=anchor.Samples ||
            VisiblePart(path[end+1],anchor) is not {} after || after.Samples<=back.Samples ||
            !SimilarPart(anchor,back) || !SimilarPart(back,after)) return null;
@@ -88,12 +88,26 @@ public static partial class ObjectAttribution
 
         int left=Along(a)-(length-1)/2,right=left+length;
         int top=Across(a)-(depth-1)/2;
+        // A region can steadily disappear at a fixed edge. Its centre
+        // and mask then change even though the transverse band is intact.
+        // Establish the edge from three observations before the loss.
+        int side=Math.Sign(Along(a)-Along(prior));
+        int Edge(ObjectTrack o)=>2*Along(o)+side*Length(o);
+        bool Shrinks(ObjectTrack older,ObjectTrack newer)=>
+            newer.Color==a.Color && Across(newer)==Across(a) && Depth(newer)==depth &&
+            Math.Abs(Edge(newer)-Edge(a))<=1 && Length(newer)<Length(older) &&
+            Length(newer)*4>=3*Length(older) && side*(Along(newer)-Along(older))>0;
+        bool clipped=side!=0 && first>=3 && VisiblePart(path[first-3],a) is {} previous &&
+            SimilarPart(prior,previous) && Math.Abs(Edge(previous)-Edge(a))<=1 &&
+            Across(previous)==Across(a) && Depth(previous)==depth &&
+            Shrinks(previous,prior) && Shrinks(prior,a);
+        var last=a;
         ObjectTrack? confirmed=null;
         for(int i=first;i<path.Length && i<=first+MaxPairGap+1;i++)
         {
             if(VisiblePart(path[i],a) is {} back)
             {
-                if(i-first<2 || i+1>=path.Length || back.Samples<=a.Samples ||
+                if(i+1>=path.Length || back.Samples<=a.Samples ||
                    VisiblePart(path[i+1],a) is not {} next || next.Samples<=back.Samples ||
                    !SimilarPart(a,back) || !SimilarPart(back,next) ||
                    Across(back)!=Across(a) || Depth(back)!=depth ||
@@ -112,7 +126,7 @@ public static partial class ObjectAttribution
                    group.Parts.Any(o=>!Inside(o) || !parts.Any(p=>Inside(p) && SamePart(p,o))))) return 0;
             int lo=int.MaxValue,hi=int.MinValue,area=0,span=0;
             List<(int Start,int Stop)> occupied=[];
-            ObjectTrack? whole=null;
+            ObjectTrack? whole=null,support=null;
             foreach(var part in parts)
             {
                 if(part.Color!=a.Color || part.Missing!=0 || Math.Abs(Across(part)-Across(a))>depth) continue;
@@ -122,11 +136,12 @@ public static partial class ObjectAttribution
                 if(part.Id!=0 || !Inside(part) ||
                    raw[i].Objects.Any(Assigned) || raw[i].Additional.Any(Assigned)) return 0;
                 bool Assigned(ObjectTrack o)=>o.Missing==0 && SamePart(part,o);
-                if(overlap*4<Math.Min(length,width)) continue;
+                if(overlap*4<Math.Min(length,width)) {clipped=false;continue;}
                 // Do not count the same support twice, even if a duplicate
                 // detection arrived with a different extent or mask.
                 if(occupied.Any(interval=>start<interval.Stop && stop>interval.Start)) return 0;
                 occupied.Add((start,stop));
+                support=part;
                 lo=Math.Min(lo,start);hi=Math.Max(hi,stop);
                 area+=part.Area;span+=width;
                 if(width>=length*.75 && SimilarPart(a,part)) whole=part;
@@ -137,7 +152,16 @@ public static partial class ObjectAttribution
                Math.Min(hi,right)-Math.Max(lo,left)<.5*Math.Min(hi-lo,right-left) ||
                (double)area*length/(a.Area*span) is <.65 or >1.5) return 0;
             left=lo;right=hi;
+            if(clipped)
+            {
+                if(occupied.Count!=1 || support==null || !Shrinks(last,support) ||
+                   path[i].Groups.Any(g=>g.SplitFrom?.Id==a.Id)) clipped=false;
+                else last=support;
+            }
             if(i<=onset) continue;
+            // Both later measurements must independently continue the
+            // contraction. Only the band through onset can be certified.
+            if(clipped && i>=onset+2) return onset+1;
             if(confirmed!=null && whole!=null && !SamePart(confirmed,whole)) return onset+1;
             confirmed=whole;
         }

@@ -312,6 +312,136 @@ public sealed class ObjectAttributionTests
     }
 
     [Theory]
+    [InlineData("clear")]
+    [InlineData("copy")]
+    [InlineData("camera")]
+    [InlineData("prefix")]
+    [InlineData("jitter")]
+    [InlineData("impact")]
+    [InlineData("late")]
+    [InlineData("missing")]
+    [InlineData("crossing")]
+    public void IndependentAvoidanceRequiresChangedApproachAndContinuousSeparation(string variant)
+    {
+        var trial=Trial();
+        for(int p=0;p<4;p++)
+        for(int i=0;i<trial.Times.Length;i++)
+        {
+            int t=trial.Times[i];
+            int camera=p is 0 or 2 ? t*2 : t;
+            int shift=p==0 && t>=10 ? 12 : 0;
+            if(p==2 && t>6 && (variant!="late" || t>10)) shift=4;
+            if(p==2 && t>6 && variant=="jitter") shift=1;
+            if(p==2 && t<10 && variant=="impact") shift=0;
+            if(p==2 && variant=="prefix" && t==4) shift=2;
+            if(p==2 && variant is "camera" or "copy") shift=0;
+            if(p==2 && variant=="copy" && t>6) camera=t;
+            if(p==2 && variant=="crossing" && t==12) shift=50;
+            var objects=trial.Origin.Select(o=>o with {X=o.X+camera+(o.Id==1 ? shift : 0)}).ToArray();
+            if(p==2 && variant=="missing" && t==12) objects=objects[1..];
+            trial.Paths[p][i]=new(objects,[.1],p==0 && t>=12 ? .7 : .5);
+        }
+        var result=ObjectAttribution.Assess(trial,Place);
+        Assert.Null(result.Cause);
+        Assert.Single(result.Original);
+        if(variant!="clear") Assert.Null(result.Avoidance);
+        else
+        {
+            var verified=Assert.IsType<VerifiedAvoidance>(result.Avoidance);
+            Assert.Equal(2,verified.ReorderedPath);
+            Assert.Equal(10,verified.ContactField);
+            Assert.Equal(12,verified.ThroughField);
+            Assert.Null(verified.BypassAttempt);
+        }
+    }
+
+    [Theory]
+    [InlineData(3,"clear")]
+    [InlineData(4,"clear")]
+    [InlineData(3,"absent")]
+    [InlineData(3,"rival")]
+    [InlineData(3,"assigned")]
+    [InlineData(3,"unconfirmed")]
+    [InlineData(3,"touch")]
+    [InlineData(3,"copy")]
+    public void IndependentlyRecheckMatchedBypassAgainstRawMeasurements(int missing,string variant)
+    {
+        var t=Trial();
+        var clear=t.Paths[1];
+        var trial=t with {Paths=[t.Paths[0],clear,clear,clear]};
+        var path=clear.Select((s,i)=>s with {Objects=s.Objects.Select(o=>o.Id!=1 ? o :
+            o with {X=o.X+(variant=="copy" ? 0 : 3),Shape=65535,Samples=i+1}).ToArray()}).ToArray();
+        var raw=path.Select(s=>new[]{s.Objects[0] with {Id=0,Samples=1}}).ToArray();
+        if(variant=="rival") raw[missing]=[raw[missing][0],raw[missing][0] with {Y=21}];
+        if(variant=="absent") raw[missing]=[];
+        if(variant=="unconfirmed") path[missing+2].Objects[0]=path[missing+2].Objects[0] with {Samples=1};
+        if(variant=="touch") raw[missing][0]=raw[missing][0] with {X=path[missing].Objects[1].X};
+        TrackContinuity.Extend(path,raw,trial.Times);
+        // Withhold only the ID. The dense capture must support the gap.
+        path[missing]=path[missing] with {Objects=path[missing].Objects[1..]};
+        if(variant=="assigned") path[missing]=path[missing] with {Additional=[raw[missing][0] with {Id=99}]};
+        var replay=ObjectAttribution.ExploreBypasses(trial,Place,(_,_)=>path);
+        var result=ObjectAttribution.Assess(replay,Place);
+        Assert.Null(result.Cause);
+        Assert.Equal(variant is "clear" or "copy",result.Bypass?.FullRecovery==true);
+        if(variant=="clear")
+        {
+            Assert.Equal(0,result.Avoidance!.BypassAttempt);
+            Assert.Null(result.Avoidance.ReorderedPath);
+            var saved=JsonSerializer.Deserialize<AttributionTrial>(JsonSerializer.Serialize(replay))!;
+            Assert.Null(ObjectAttribution.Assess(saved,Place).Avoidance);
+        }
+        else Assert.Null(result.Avoidance);
+    }
+
+    [Theory]
+    [InlineData("clear")]
+    [InlineData("reverse")]
+    [InlineData("drift")]
+    [InlineData("no history")]
+    [InlineData("unconfirmed")]
+    [InlineData("assigned")]
+    [InlineData("crossing")]
+    [InlineData("missing")]
+    public void ShrinkingBandConfirmsOnlyTheMeasuredInterval(string variant)
+    {
+        var t=Trial();
+        var clear=t.Paths[1];
+        var trial=t with {Paths=[t.Paths[0],clear,clear,clear]};
+        var path=clear.Select(s=>s with {Objects=s.Objects.ToArray()}).ToArray();
+        var raw=path.Select(_=>Array.Empty<ObjectTrack>()).ToArray();
+        for(int i=0;i<=6;i++)
+        {
+            int height=37-4*i;
+            var part=new ObjectTrack(0,1,25,20+2*i,4,height,4*height){Shape=65535};
+            raw[i]=[part];
+            path[i].Objects[0]=part with {Id=1,Samples=i+1};
+        }
+        TrackContinuity.Extend(path,raw,t.Times);
+        for(int i=4;i<path.Length;i++) path[i]=path[i] with {Objects=path[i].Objects[1..]};
+        if(variant=="reverse") raw[6][0]=raw[5][0];
+        if(variant=="drift") raw[5][0]=raw[5][0] with {Y=32};
+        if(variant=="no history") path[1].Objects[0]=path[1].Objects[0] with {Y=30};
+        if(variant=="unconfirmed") raw[6][0]=raw[6][0] with {Detached=true};
+        if(variant=="assigned") path[4]=path[4] with {Additional=[raw[4][0] with {Id=99}]};
+        if(variant=="crossing") path[4].Objects[0]=path[4].Objects[0] with {X=10};
+        if(variant=="missing") raw[4][0]=raw[4][0] with {Color=2};
+        var replay=ObjectAttribution.ExploreBypasses(trial,Place,(_,_)=>path);
+        var result=ObjectAttribution.Assess(replay,Place);
+        Assert.Null(result.Cause);
+        if(variant!="clear")
+        {
+            Assert.Null(result.Bypass);
+            Assert.Null(result.Avoidance);
+            return;
+        }
+        Assert.False(result.Bypass!.FullRecovery);
+        Assert.Equal(10,result.Bypass.ThroughField);
+        Assert.Equal(10,result.Avoidance!.ThroughField);
+        Assert.True(result.Bypass.Clearance.MinimumGap>=1.25);
+    }
+
+    [Theory]
     [InlineData(0,ContactRelation.SharedObject)]
     [InlineData(1,ContactRelation.Unresolved)]
     [InlineData(2,ContactRelation.Unresolved)]

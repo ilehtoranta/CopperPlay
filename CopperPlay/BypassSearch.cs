@@ -66,6 +66,11 @@ public static partial class ObjectAttribution
             }
             return new(primary.OnsetField,run.LeftContact ? 0 : 1,first,second);
         }
+        return OriginalTarget(trial,result);
+    }
+
+    static BypassTarget? OriginalTarget(AttributionTrial trial,AttributionResult result)
+    {
         if(result.Original.Length!=1) return null;
         var pair=result.Original[0];
         var anchors=CommonBodies(trial,[],pair.ContactField);
@@ -100,8 +105,14 @@ public static partial class ObjectAttribution
         bool Clear(int k)=>ClearThrough(path,a.Start,k,a,b,a.Members,b.Members);
         if(end<a.Start || !Clear(end)) return null;
         var observation=ObserveContact(path,times,times[^1],a,b);
-        if(observation.FirstMissingField is >0 && observation.FirstMissingField<=onset) return null;
         bool full=observation.FirstMissingField==0 && observation.MinimumGap>=1.25 && Clear(times.Length-1);
+        if(observation.FirstMissingField is >0 && observation.FirstMissingField<=onset)
+        {
+            // Later samples may corroborate clearance through onset without
+            // establishing the entire recovery interval. Keep the bound.
+            observation=ObserveContact(path,times,onset,a,b);
+            if(observation.FirstMissingField!=0 || !(observation.MinimumGap>=1.25)) return null;
+        }
         return new(a.Root.Id,b.Root.Id,hit,full ? times[^1] : times[end],index,observation,
             Mean(effect,times,contact)-Mean(effect,times,path),full,new(hit,onset,schedule,full));
     }

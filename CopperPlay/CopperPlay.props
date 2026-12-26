@@ -1,5 +1,7 @@
 <Project>
   <PropertyGroup>
+    <CopperPlaySupportsBendProfile>true</CopperPlaySupportsBendProfile>
+    <CopperPlaySupportsFeedbackControl>true</CopperPlaySupportsFeedbackControl>
     <CopperPlaySupportsLessons>true</CopperPlaySupportsLessons>
     <CopperPlaySupportsPaceLearning>true</CopperPlaySupportsPaceLearning>
     <CopperPlaySupportsSustainedPace>true</CopperPlaySupportsSustainedPace>

@@ -26,6 +26,9 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
     public ComponentLink[] Links {get;init;}=[];
     // A separate bounded reserve keeps established tracks across crowding.
     public ObjectTrack[] Reserve {get;init;}=[];
+    // Dense comparisons retain one frame of pre-assignment components.
+    // An unassigned neighbour is still evidence against an identity swap.
+    private List<ObjectTrack>? PreviousParts {get;init;}
     public ObjectTrack[] MeasuredReserve()=>Reserve.Where(o=>o.Missing==0).ToArray();
 
     public static VisualMemory Empty { get; }=new([],[],1);
@@ -153,7 +156,8 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
     {
         var ordinary=candidates.Count==0 || !candidates[^1].RecoveryOnly ? candidates :
             candidates.Where(o=>!o.RecoveryOnly).ToList();
-        var after=Associate(fields,ordinary.Count>64 ? ordinary.GetRange(0,64) : ordinary,camera);
+        var after=Associate(fields,ordinary.Count>64 ? ordinary.GetRange(0,64) : ordinary,camera,
+            capture!=null || pixels==null);
         var contours=pixels==null ? candidates.Where(o=>o.Detached).ToArray() :
             ComponentContours.Find(pixels,width,fields,after).Distinct().Take(16)
                 .Select(o=>WithShape(o,pixels,width)).ToArray();
@@ -187,7 +191,46 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
                Axis(a.Height,b.Height,a.Width,b.Width,dx,dy);
     }
 
-    private VisualMemory Associate(List<Indicator> fields,List<ObjectTrack> candidates,CameraMotion camera)
+    // A component splitting or rejoining moves its centroid along its long
+    // axis. Do not follow that velocity onto a wider neighbouring row when
+    // both transverse edges and most of the original span are still visible.
+    static bool Aligned(ObjectTrack a,ObjectTrack part)
+    {
+        bool horizontal=a.Width>a.Height;
+        int length=horizontal ? a.Width : a.Height;
+        int next=horizontal ? part.Width : part.Height;
+        int along=horizontal ? part.X-a.X : part.Y-a.Y;
+        int across=horizontal ? part.Y-a.Y : part.X-a.X;
+        int change=horizontal ? part.Height-a.Height : part.Width-a.Width;
+        if(part.Color!=a.Color || Math.Abs(across)>1 || Math.Abs(change)>1 ||
+           next<length*.75 || next>2*length || 2*Math.Abs(along)>next-length*.5) return false;
+        double fill=(double)part.Area/a.Area*a.Width*a.Height/(part.Width*part.Height);
+        return fill is >=.75 and <=1.33;
+    }
+
+    static bool CrossesRival(ObjectTrack a,ObjectTrack b,List<ObjectTrack> previous,List<ObjectTrack> candidates)
+    {
+        if(a.Samples<4 || a.Missing!=0 || a.Color!=b.Color) return false;
+        bool horizontal=a.Width>a.Height;
+        int Length(ObjectTrack o)=>horizontal ? o.Width : o.Height;
+        int Breadth(ObjectTrack o)=>horizontal ? o.Height : o.Width;
+        int Along(ObjectTrack o)=>horizontal ? o.X : o.Y;
+        int Across(ObjectTrack o)=>horizontal ? o.Y : o.X;
+        int length=Length(a),breadth=Breadth(a);
+        int centre=Along(a),level=Across(a);
+        if(breadth<4 || length<2*breadth || Breadth(b)<breadth*1.5 ||
+           Math.Abs(Across(b)-level)<breadth*.5 ||
+           Math.Abs(horizontal ? a.Dy : a.Dx)>1 || Math.Abs(Along(b)-centre)<length*.5) return false;
+        // The rival was visible alongside the track, even if it did not
+        // win an ID. A change in scale or direction alone is insufficient.
+        if(!previous.Exists(o=>o.Color==b.Color && Math.Abs(o.X-b.X)<=Math.Max(2,b.Width/8) &&
+            Math.Abs(o.Y-b.Y)<=Math.Max(2,b.Height/8) &&
+            Math.Abs(o.Width-b.Width)<=b.Width/8 && Math.Abs(o.Height-b.Height)<=b.Height/8 &&
+            Math.Abs(o.Area-b.Area)<=b.Area/5)) return false;
+        return candidates.Exists(part=>Aligned(a,part));
+    }
+
+    private VisualMemory Associate(List<Indicator> fields,List<ObjectTrack> candidates,CameraMotion camera,bool dense)
     {
         var prior=Objects.Concat(Reserve).ToArray();
         var result=new List<ObjectTrack>();
@@ -294,9 +337,21 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
         for(int i=0;i<prior.Length;i++)
         {
             var old=prior[i];
-            var match=byOld[i].OrderBy(p=>p.cost).FirstOrDefault();
-            if(byOld[i].Any() && byOld[i].Count(p=>p.cost<=match.cost+1)==1 &&
-                !byNew[match.current].Any(p=>p.prior!=i && p.cost<=match.cost+1))
+            var options=byOld[i];
+            var match=options.OrderBy(p=>p.cost).FirstOrDefault();
+            bool Unique()=>options.Any() && options.Count(p=>p.cost<=match.cost+1)==1 &&
+                !byNew[match.current].Any(p=>p.prior!=i && p.cost<=match.cost+1);
+            bool matched=Unique();
+            if(matched && dense && PreviousParts is {} previous &&
+               CrossesRival(old,candidates[match.current],previous,candidates))
+            {
+                // Recheck both directions. Removing an unused alternative
+                // from the global pool would affect other tracks and IDs.
+                options=options.Where(p=>!CrossesRival(old,candidates[p.current],previous,candidates));
+                match=options.OrderBy(p=>p.cost).FirstOrDefault();
+                matched=Unique() && Aligned(old,candidates[match.current]);
+            }
+            if(matched)
             {
                 var b=candidates[match.current];
                 used.Add(match.current);
@@ -314,7 +369,8 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
         return new(fields.OrderBy(f=>f.Missing).ThenByDescending(f=>f.Samples).Take(32).ToArray(),
             ordered.Take(32).ToArray(),next)
         {
-            Reserve=ordered.Skip(32).Where(t=>t.Samples>=2).Take(32).ToArray()
+            Reserve=ordered.Skip(32).Where(t=>t.Samples>=2).Take(32).ToArray(),
+            PreviousParts=dense ? candidates : null
         };
     }
 

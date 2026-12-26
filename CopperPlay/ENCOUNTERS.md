@@ -422,6 +422,21 @@ states, roles and effect direction. The enclosing component and inset are
 retained together. A simultaneous alternative with an unclear responder or
 missing bypass prevents a unique attribution.
 
+### Same-colour neighbours in comparison paths
+
+When a component splits or rejoins, its centre can move toward a neighbouring
+component. Dense comparisons keep one frame of detections before assignment
+so the tracker can recognize a neighbour even if it had no track ID. If an
+established track would jump across its short axis onto that wider neighbour,
+the tracker checks for a continuation with aligned edges, overlapping span
+and similar pixel density. The replacement must still win uniquely in both
+directions. An ambiguous match leaves a gap.
+
+This history belongs to one path and is rebuilt by detection replay. A
+corrected track can invalidate the original contact hypothesis. In that case
+the old follow-up plans cannot confirm a cause. Re-evaluate the original
+comparison before using any recorded intervention.
+
 ### Delayed clearance
 
 A new intervention can change the effect onset. The original bypass

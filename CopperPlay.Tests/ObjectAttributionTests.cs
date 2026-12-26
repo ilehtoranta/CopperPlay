@@ -100,6 +100,79 @@ public sealed class ObjectAttributionTests
         Assert.Equal(missing?0:1,result.PrimaryEvidence.BypassApproached);
     }
 
+    static void AddRival(AttributionTrial trial,int arm,string fault="")
+    {
+        var path=trial.Paths[arm];
+        var raw=path.Select(s=>s.Objects.Select(o=>o with {Id=0,Samples=1}).ToArray()).ToArray();
+        // The camera advances four pixels. The foreground ID jumps from
+        // 28 to 44, but the two raw shapes moved 28 -> 32 and 40 -> 44.
+        if(fault!="no prior")
+            raw[1]=[..raw[1],Track(1,fault=="apart" ? 37 : 40) with
+                {Id=0,Samples=1,Detached=fault=="fragment",Color=fault=="colour" ? 7 : 1}];
+        if(fault!="no survivor")
+            raw[2]=[..raw[2],Track(1,32) with {Id=0,Samples=1}];
+        if(fault=="tie") raw[2]=[..raw[2],Track(1,24) with {Id=0,Samples=1}];
+        if(fault=="missing assignment") raw[2]=raw[2][1..];
+        if(fault=="permuted") foreach(var parts in raw) Array.Reverse(parts);
+        TrackContinuity.Extend(path,raw,trial.Times);
+    }
+
+    [Theory]
+    [InlineData(0,"")]
+    [InlineData(3,"permuted")]
+    public void PreExistingOverlapCannotEstablishANewContact(int arm,string fault)
+    {
+        var trial=Trial();
+        AddRival(trial,arm,fault);
+        var result=ObjectAttribution.Assess(trial,Place);
+        Assert.Null(result.Cause);
+        var evidence=(arm==0 ? result.PrimaryEvidence : result.RepeatEvidence)!;
+        Assert.Equal(1,evidence.ConflictingIdentities);
+        Assert.Equal("conflicting contact identities",evidence.Outcome);
+        var blocked=Assert.Single(evidence.Unresolved);
+        Assert.True(blocked.IdentityConflict);
+        Assert.Equal(6,blocked.ContactField);
+        Assert.Single(arm==0 ? result.Reordered : result.Original);
+        int calls=0;
+        var replay=ObjectAttribution.Experiment(Place,trial.Origin,(_,_)=>trial.Paths[calls++]);
+        Assert.Null(replay.FollowUp);
+        Assert.Equal(4,calls);
+    }
+
+    [Theory]
+    [InlineData("no prior")]
+    [InlineData("no survivor")]
+    [InlineData("fragment")]
+    [InlineData("colour")]
+    [InlineData("missing assignment")]
+    [InlineData("apart")]
+    [InlineData("tie")]
+    public void AJumpOrOneDistractorAloneDoesNotInvalidateContact(string fault)
+    {
+        var trial=Trial();
+        AddRival(trial,0,fault);
+        var result=ObjectAttribution.Assess(trial,Place);
+        Assert.Equal(0,result.PrimaryEvidence!.ConflictingIdentities);
+        Assert.NotNull(result.Cause);
+    }
+
+    [Fact]
+    public void BothTracksCanJumpOntoAnAlreadyTouchingPair()
+    {
+        var trial=Trial();
+        var path=trial.Paths[0];
+        // Both components now appear one row higher. The previous row
+        // still contains their separated continuations.
+        for(int i=0;i<2;i++) path[2].Objects[i]=path[2].Objects[i] with {Y=8};
+        var raw=path.Select(s=>s.Objects.Select(o=>o with {Id=0,Samples=1}).ToArray()).ToArray();
+        raw[1]=[..raw[1],Track(1,40,8) with {Id=0},Track(2,46,8) with {Id=0}];
+        raw[2]=[..raw[2],Track(1,32) with {Id=0},Track(2,50) with {Id=0}];
+        TrackContinuity.Extend(path,raw,trial.Times);
+        var result=ObjectAttribution.Assess(trial,Place);
+        Assert.Null(result.Cause);
+        Assert.True(Assert.Single(result.PrimaryEvidence!.Unresolved).IdentityConflict);
+    }
+
     static AttributionTrial Targeted(int fault=0,CancellationTokenSource? cancel=null)
     {
         var data=Trial();

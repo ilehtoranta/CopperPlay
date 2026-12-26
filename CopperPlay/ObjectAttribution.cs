@@ -14,7 +14,10 @@ public sealed record ObjectCause(ObjectTrack Target,ObjectTrack Responder,int Co
 public sealed record ContactCandidate(int TargetId,int ResponderId,int ContactField,int OnsetField,double Gain);
 // An observation for planning a follow-up, never a learned cause.
 public sealed record UnresolvedContact(int FirstId,int SecondId,int ContactField,bool LeftContact,
-    int BlockedField,string Reason);
+    int BlockedField,string Reason)
+{
+    public bool IdentityConflict {get;init;}
+}
 public sealed class ContrastDiagnostics
 {
     public string Outcome {get;internal set;}="";
@@ -29,6 +32,7 @@ public sealed class ContrastDiagnostics
     public int GapExpired {get;internal set;}
     public int MissingAtOnset {get;internal set;}
     public int PossibleContactDuringGap {get;internal set;}
+    public int ConflictingIdentities {get;internal set;}
     public int UnsafeReturn {get;internal set;}
     public int SharedContact {get;internal set;}
     public int SeparatedAfterSharedContact {get;internal set;}
@@ -37,7 +41,8 @@ public sealed class ContrastDiagnostics
     internal List<UnresolvedContact> LayerContacts {get;}=[];
     // A newly resolved responder can still touch several objects. Retain
     // the original pair order for designing and replaying isolation tests.
-    internal IEnumerable<UnresolvedContact> Hypotheses=>Unresolved.Concat(LayerContacts);
+    internal IEnumerable<UnresolvedContact> Hypotheses=>Unresolved
+        .Where(c=>!c.IdentityConflict).Concat(LayerContacts);
     public int ExtendedClearance {get;internal set;}
     public int ResponseFromApproach {get;internal set;}
     public int MissingBypassMeasurement {get;internal set;}
@@ -417,9 +422,22 @@ public static partial class ObjectAttribution
                     continue;
                 }
                 var hit=left<right ? first : second;
-                px=ax;qx=bx;py=ay;qy=by;
-                if(Math.Min(left,right)>1) continue;
+                if(Math.Min(left,right)>1)
+                {
+                    px=ax;qx=bx;py=ay;qy=by;
+                    continue;
+                }
                 if(Math.Max(left,right)<1.25) {stats.SharedContact++;break;}
+                void Blocked(int field,string why)=>stats.BlockedContacts.Add(new(a.Id,b.Id,times[k],left<right,field,why));
+                if(k>0 && !grouped && (left<right
+                    ? ExistingOverlap(x,k,px[0],qx[0],ax[0],bx[0])
+                    : ExistingOverlap(y,k,py[0],qy[0],ay[0],by[0])))
+                {
+                    stats.ConflictingIdentities++;
+                    stats.BlockedContacts.Add(new(a.Id,b.Id,times[k],left<right,times[k],
+                        "pre-existing overlap with competing identities") {IdentityConflict=true});
+                    break;
+                }
                 // Camera consensus can disappear at overlap. Use two consecutive
                 // camera-corrected observations only if the relative translation
                 // remains unchanged through impact. Never override a current vote.
@@ -447,7 +465,6 @@ public static partial class ObjectAttribution
                         stats.ResponseFromApproach++;
                     }
                 }
-                void Blocked(int field,string why)=>stats.BlockedContacts.Add(new(a.Id,b.Id,times[k],left<right,field,why));
                 if(leader==0)
                 {
                     stats.UnclearResponse++;
@@ -511,8 +528,10 @@ public static partial class ObjectAttribution
             stats.Structure=Disambiguate(trial,tracks,index,found);
         stats.LostTrack=Losses();
         stats.NoContact=stats.EligiblePairs-stats.LostTrack-stats.SharedContact-stats.UnclearResponse-
-            stats.UnclearBypass-found.Count;
-        reason=found.Count==0 ? "no isolated contact" : "multiple plausible contacts";
+            stats.UnclearBypass-stats.ConflictingIdentities-found.Count;
+        reason=found.Count!=0 ? "multiple plausible contacts" :
+            stats.ConflictingIdentities>0 && stats.ConflictingIdentities==stats.Unresolved.Count
+                ? "conflicting contact identities" : "no isolated contact";
         return found;
     }
 

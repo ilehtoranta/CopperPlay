@@ -4,9 +4,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>CopperPlay</PackageId>
-    <Version>0.6.0</Version>
-    <PackageVersion>0.6.0</PackageVersion>
-    <PackageReleaseNotes>Plan verified routes by objective, adapt strategies to visual feedback, retain scoped skills, discover control sequences and recover object tracks.</PackageReleaseNotes>
+    <Version>0.6.1-luna.5</Version>
+    <PackageVersion>0.6.1-luna.5</PackageVersion>
+    <PackageReleaseNotes>Development build for the CopperScreen Longplay driver. Includes feedback control, bounded rollouts and bend profiles alongside stored lessons and encounter learning.</PackageReleaseNotes>
     <PackageTags>simulation;planning;navigation;control;learning;games</PackageTags>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>

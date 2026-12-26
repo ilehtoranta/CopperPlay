@@ -9,7 +9,7 @@ internal sealed class AttributionTracks
     internal EncounterSample[][] Paths {get;}
     internal int LateCount {get;}
 
-    static bool Same(ObjectTrack a,ObjectTrack b)=>a.Missing==0 && b.Missing==0 &&
+    internal static bool Same(ObjectTrack a,ObjectTrack b)=>a.Missing==0 && b.Missing==0 &&
         a.Color==b.Color && a.Area==b.Area && a.Width==b.Width && a.Height==b.Height &&
         a.X==b.X && a.Y==b.Y;
 

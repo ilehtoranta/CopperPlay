@@ -14,15 +14,20 @@ public sealed record SoundCue(string Signature,int Field,bool Shared)
 
 public sealed record SoundCheck(int Field,int ChangedPixels,string Counters);
 
-public sealed class SoundProbe
+public sealed partial class SoundProbe
 {
     private readonly List<double[]> frames=[];
 
     // Stereo Haar detail energy at seven scales plus the low-pass residual.
     // Keep channels separate until after squaring to preserve panned effects.
-    public void Add(ReadOnlySpan<short> stereo)
+    internal static readonly double[] Missing=new double[8];
+
+    public void Add(ReadOnlySpan<short> stereo)=>frames.Add(Features(stereo));
+
+    internal static double[] Features(ReadOnlySpan<short> stereo)
     {
         if(stereo.Length%2!=0) throw new ArgumentException("Expected interleaved stereo.");
+        if(stereo.Length<256) return Missing;
         var energy=new double[8];
         Span<double> block=stackalloc double[128];
         int blocks=stereo.Length/256;
@@ -43,9 +48,8 @@ public sealed class SoundProbe
             }
             energy[7]+=block[0]*block[0];
         }
-        if(blocks>0)
-            for(int j=0;j<8;j++) energy[j]=Math.Sqrt(energy[j]/(blocks*2));
-        frames.Add(energy);
+        for(int j=0;j<8;j++) energy[j]=Math.Sqrt(energy[j]/(blocks*2));
+        return energy;
     }
 
     public SoundCue[] Compare(params SoundProbe[] omissions)

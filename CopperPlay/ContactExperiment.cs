@@ -24,6 +24,8 @@ public sealed record ContactExperimentResult(string Reason,ContrastDiagnostics? 
     public double? NarrowGain {get;init;}
     public double? WideGain {get;init;}
     public double? StartingGap {get;init;}
+    public ApproachStart? Approach {get;init;}
+    public MotionRetry? Retry {get;init;}
     public string NarrowGeometry=>Geometry(0);
     public string WideGeometry=>Geometry(2);
 
@@ -91,11 +93,16 @@ public static partial class ObjectAttribution
         AttributionResult? test=null;
         ContactObservation[] observations=[];
         double? narrow=null,wide=null,startingGap=null;
+        ApproachStart? approach=null;
         AttributionResult Finish(string reason,ObjectCause? cause=null)=>baseline with
         {
             Cause=cause,Reason=cause!=null ? "supported by targeted experiment" : baseline.Reason,
             ExperimentResult=new(reason,test?.PrimaryEvidence,test?.RepeatEvidence,
-                test?.Original??[],test?.Reordered??[]) {Observations=observations,NarrowGain=narrow,WideGain=wide,StartingGap=startingGap}
+                test?.Original??[],test?.Reordered??[])
+            {
+                Observations=observations,NarrowGain=narrow,WideGain=wide,StartingGap=startingGap,
+                Approach=approach,Retry=cause==null ? RetryMotion(baseline,run,observations) : null
+            }
         };
         // Re-evaluate the hypothesis against the original evidence. Re-tracking
         // must never silently attach a saved intervention to another pair.
@@ -121,9 +128,15 @@ public static partial class ObjectAttribution
         if(first!=null && second!=null)
         {
             startingGap=Gap(first.Members,second.Members);
+            if(startingGap<1.25)
+            {
+                (first,second,approach)=EarlierAnchor(trial,run,first,second);
+                startingGap=Gap(first.Members,second.Members);
+            }
             observations=run.Paths.Select(path=>ObserveContact(path,trial.Times,
                 baseline.PrimaryEvidence!.OnsetField,first,second)).ToArray();
         }
+        if(baseline.Animated(run.FirstId,run.SecondId)) return Finish("component animation");
         if(test.Cause is not {} cause) return Finish(test.Reason);
         if(baseline.Exposure?.Supported!=true) return Finish("unsupported original effect");
         bool Includes(bool target,int id)=>(target ? cause.Target : cause.Responder).Id==id ||
@@ -174,9 +187,13 @@ public static partial class ObjectAttribution
         if(result.Cause!=null || result.PrimaryEvidence==null) return null;
         var repeat=result.RepeatEvidence?.Hypotheses??[];
         return result.PrimaryEvidence.Hypotheses
-            .Where(c=>c.ContactField>=5)
+            .Where(c=>c.ContactField>=5 && !result.Animated(c.FirstId,c.SecondId))
             .OrderByDescending(c=>repeat.Any(d=>c.FirstId==d.FirstId && c.SecondId==d.SecondId &&
                 c.LeftContact==d.LeftContact))
+            // Among equally replicated hypotheses, test measured relative
+            // travel first. It cannot supply a missing contact or bypass.
+            .ThenByDescending(c=>result.Motions.Any(m=>m.Relation==ContactRelation.SeparateMotion &&
+                m.Matches(c.FirstId,c.SecondId)))
             .ThenBy(c=>c.Reason=="different release")
             .ThenBy(c=>c.ContactField).ThenBy(c=>c.FirstId).ThenBy(c=>c.SecondId).FirstOrDefault();
     }

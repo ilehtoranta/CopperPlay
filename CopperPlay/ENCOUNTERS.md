@@ -239,11 +239,150 @@ still needs two measured contrasts meeting the ordinary attribution checks.
 An unobserved alternative is never counted as a bypass.
 
 AttributionTrial.FollowUp saves the hypothesis, plans and measurements.
-Each four-path result includes StartingGap for the selected pair at the
-last shared observation. NarrowGeometry and WideGeometry distinguish an
+Each four-path result includes StartingGap for the selected pair. If the
+last shared observation is already close, CopperPlay walks back along the
+common history to the nearest measured clearance. A missing identity or
+changed group stops the search. Approach records the old field and gap
+and the selected start field. A touch in this shared approach counts on
+both paths and cannot establish a bypass. NarrowGeometry and WideGeometry distinguish an
 already close pair, lost measurements, shared touches, and observed
 clearance. These describe the pilot or refinement, independently of
 outcome strength and any subsequent confirmation.
+
+For an unresolved, supported timing contrast with a close pilot anchor,
+EarlierDuration can request one further practice experiment from the
+preceding hold. The host keeps one private snapshot with its original
+visual history and gauge, invalidated on a tracking reset. It requires the
+same section and measurement, a distinct source and enough remaining
+fields. Both inputs start earlier with equal, bounded holds. The host
+samples the approach at two-field intervals plus the usual deadlines,
+even when the new response is weak. Only a fresh sustained contrast
+qualifies for independent attribution tests and storage at that earlier
+source. The retry never changes the current decision or runs recursively.
+Performance uses no snapshot or rewind.
+
+### Relative motion and component animation
+
+AttributionResult.Motions describes each nominated pair of single tracks.
+This compares the participants of a single apparent encounter. The separate
+ContactStructure check compares two simultaneous contacts with a common
+participant. Neither check treats colour or a shared screen translation as
+proof that two parts belong together.
+
+The tracker uses the common approach and four intervention paths. SharedObject
+requires a repeatable mapping between both appearances and their relative
+offset, synchronous shape changes and a return to the original pose at
+different timings on at least two paths. The old extents must stay apart
+when the new bounding boxes meet. An incomplete history cannot establish
+a reversible animation. Such pairs are excluded from attribution, targeted
+probes and bypass learning. Historical captures retain their raw measurements.
+
+SeparateMotion describes relative travel that closes a gap even with the
+original extents. Stable silhouettes can show it directly. With changing
+outlines, two distinct approaches must each show at least four progressive
+closing steps, enough displacement and overlap within both the old and
+current extents. A later loss does not erase a measured approach. It still
+prevents inferring clearance during the gap. Separate motion never proves
+causation, and ambiguous evidence remains Unresolved.
+
+There is also a separate test for relative travel before overlap.
+Divergence compares the two holds and the two orderings separately.
+It uses only the uninterrupted prefix where both paths show the pair
+clearly separated. Either participant may serve as a reference if its
+outline stays stable in each path. The test subtracts camera translation
+using relative coordinates, then discounts differences in the other
+participant's size. Three growing differences, movement on both paths
+and a minimum displacement are required. Duplicate poses add no votes.
+A later gap cannot erase this evidence or extend its verified interval.
+
+FirstMissingFields and FirstOverlapFields report the earliest observed
+events on each path through its first loss. Zero means no such event,
+and minus one indicates the origin. ClearPrefixSamples is the largest
+shared clear prefix of either comparison, including repeated frames.
+PeakDivergenceAdvances counts increasing differences in a stable interval.
+SustainedClosures counts paths meeting the original closure test.
+Relative travel breaks ties between equally replicated hypotheses in
+practice. It cannot satisfy a contact, clearance or causal test.
+
+### Retesting a moving pair
+
+When both pilot comparisons lose the alternative or both arms touch,
+Retry records the focal IDs, divergence interval endpoint, predicted
+contact, original response onset, geometry failure counts and timing
+outcome. Only the exact pair with sustained pre-contact divergence can
+request this retry. A reversed ordering can motivate another measurement
+but cannot confirm an effect. A verified cause or bypass stops the retry.
+
+The practice host can start one hold earlier. Both new holds end at the
+last measured divergence, subject to the normal duration bounds. The
+window must end before predicted contact and include observation time
+beyond the original response onset. The earlier fork independently
+discovers its objects, measures the route effect and runs the existing
+attribution checks. No ID or causal evidence crosses the fork.
+
+If the usual camera estimates disagree, a moving background can still
+identify the responder when every plausible measured translation agrees.
+At each of three consecutive samples, the fallback bounds both axes by
+all available non-participants' displacements plus one pixel. It requires
+five bystanders per sample and three spatially separated landmarks
+continuously measured in both arms. Even the nearest possible distance
+for the stronger responder must be at least two pixels and twice the
+other's maximum distance. All three samples must agree. The
+BoundedCameraResponses diagnostic counts successful bounds. Contact,
+clearance, delayed response and replication still have independent tests.
+
+### Responses before the projected contact
+
+A contact time projected from the original trial is a reference, never
+a measurement on the earlier branch. StudyTiming checks for two consecutive
+gauge differences in the direction of the earlier route gain, both strictly
+before that reference. It runs only for motion retries. It does not carry
+object identities, observed contact or causal labels across snapshots.
+
+The recorded input is replayed to the original decision boundary, followed
+by each original hold. Gauge values and encoded scenes must match the two
+original paths at every original sample through the response confirmation.
+Missing timing measurements or a failed replay prevent storing the retry.
+The current input decision and original evidence stay unchanged.
+
+The two earlier holds supply AA and BB. Two crossover paths AB and BA
+switch at the original decision boundary. PrefixA and PrefixB compare
+the early choices under each fixed later choice. SuffixA and SuffixB
+compare later choices under each fixed early choice. OriginalDuration
+replays the diagonal paths with their original release time relative to
+the decision boundary. Identical control schedules share rollouts. At most
+six additional private paths are measured. No additional inference is used.
+
+A timing explanation requires consistent contrasts on both onset samples.
+A changed response under restored release timing takes priority. An early
+or later input explanation requires both corresponding contrasts to persist
+with the other contrasts below threshold. Mixed evidence remains conditional.
+The compact results belong only to the earlier source in practice memory.
+They describe control dependence and cannot identify the physical mechanism.
+
+### Matched bypass search
+
+ExploreBypasses runs after the main trial, including on an earlier retry.
+It can use a single contact that failed to replicate in the reordered
+comparison, or a pair with a measured approach that touched on both holds
+and all four pilot paths. It preserves one contact hold and varies the
+timing of exactly the same active and neutral fields on up to four paths.
+A delayed hold tests whether an apparent bypass only defers contact.
+Spaced shorter pulses can prevent that late contact. The trial records
+these paths in Bypasses, after any isolation probes in the detection log.
+
+Assessment reconstructs the allowed plans, checks the common history and
+final scene, and tests every component for uninterrupted separation from
+the shared anchor through the original response onset. A split or large
+jump cannot establish clearance by skipping across the other object.
+ThroughField distinguishes the verified interval from later observations.
+Only FullRecovery certifies clearance through the final sample. A source
+can remember the successful schedule for a matching practice trial.
+It is tried first and verified again. No object ID is transferred between
+experiments. Neither visual separation nor its measured gain is independent
+confirmation of the effect's cause, and neither authorizes a performance
+input.
+
 For a supported timing effect with no isolated candidate, the planner
 can request up to two additional rounds of four paths each. It prefers a
 measured bypass over a partial separation and ranks response strengths
@@ -355,6 +494,463 @@ can break a tie when proposing a new practice experiment in a matching
 location. Conflicting supported alternatives still yield no suggestion.
 Timing alone cannot identify an object or authorize a forward action.
 Compatible older place records can acquire timing evidence on retest.
+
+### How an early response develops
+
+After a verified early-input result, StudyResponse replays the four
+prefix and continuation combinations in practice. Each path stops one
+field before projected contact. The host samples the same frozen gauge,
+image and stereo audio every field. Missing readings, changed timing
+contrasts, an interrupted gap before confirmation or the absence of a
+common starting value leave the original timing study intact without a
+physical response record.
+
+FirstGap is the start of the continuous separation containing the
+confirmed effect. It can precede the gauge threshold. The conservative
+gap compares the lower of the two high readings with the higher of the
+two low readings. The study distinguishes a gain from a loss relative to
+the last common reading. One step accounting for at least 75% of shared
+loss suggests an abrupt change. At least three drops with no more than
+60% in any one step suggest progressive loss. These are descriptions of
+the measured interval. Quantized or slowly updated instruments can hide
+intermediate changes.
+
+A stable component chosen before comparing outcomes anchors four small
+surrounding strips. A new dominant colour must be present on both lower
+paths across FirstGap for at least three fields and absent on the higher
+paths for the first two. ExclusiveThrough records when that contrast
+ends, even when the lower paths remain in the region. A missing anchor
+breaks the observation. LowerCue requires the same transient signature at
+the same field on both lower paths relative to both higher paths. Silence
+or absence of a matching transient is inconclusive.
+
+These observations persist with the matching place and timing study.
+A screen anchor need not be the player. A nearby colour, sound or pace
+change cannot identify an object, prove a collision or authorize a
+control. Only compact measurements persist in practice memory.
+
+### Testing collision and terrain hypotheses
+
+The optional Mechanism study is limited to confirmed early-input losses.
+An abrupt drop suggests an impact. A progressive drop suggests continuing
+exposure. Those patterns select tests. Neither a sound nor the shape of
+a gauge trace can verify the explanation.
+
+* An impact test requires a single compact track, separate from the
+  reference in the fork or at a verified common arrival. Both lower paths must show it closing
+  into contact by the first gap. Both higher paths must retain the track
+  and stay clear, including the swept interval between samples. A missing
+  target, competing contact or differing broad background can veto the
+  test. A late track can veto attribution but cannot supply the causal ID.
+* A terrain test checks that the new region extends across two adjacent
+  strips and differs from the opposite side. Both lower paths must enter
+  it and both higher paths must avoid it. A thin object, missing reference
+  or interrupted exposure cannot establish time on that surface.
+
+When the observations qualify, practice swaps the order of the two holds
+at up to three pulse lengths. Within each pair, the total time on each
+control, release and observation horizon are identical. Each private
+path starts at the same fork. The first loss must follow the encounter
+within a comparable delay. The more exposed path must still be measurably
+lower at the last two fields. Verification requires at least two supporting
+pairs and no opposing pair. For terrain, at least one pair must show both
+a later entry and a later loss on the shorter exposure. An unexposed
+comparison alone cannot establish that relationship.
+
+Mechanism.Verified is conditional on visible evidence and these
+interventions. Timing-dependent control effects and unseen interactions
+can still confound the outcome. The result belongs to this fork and can
+upgrade an identical older practice record. It never writes PlaceEffect.Cause
+or authorizes a performance input. When verification fails, inspect the
+blocker and pair measurements. The original timing evidence is retained.
+
+### Objects first seen after the fork
+
+CollisionSearch reports the initial compact candidates, how many had an
+inconclusive path, the additional bound tracks and the number passing
+the contact and bypass tests. A late track needs two distinct poses
+matching uniquely in all four paths before the first gauge gap. Binding
+checks colour, shape, geometry and area at the same fields. Later practice
+trials must reproduce those poses and find their own local identity. An
+unmatched arrival can veto another attribution. It cannot supply an ID.
+
+If no direct candidate survives, raw components can still support a
+separate proximity experiment. A growing component must have two common
+poses and continuous unambiguous measurements to the first gap. The
+learner checks the nearest approach to the centre of the reference using
+the component box, measured in screen pixels. It selects by geometry
+across the paths and abstains on a close tie. This is a screen distance,
+not the distance to a physical hitbox. The interval includes the first
+field with a gauge difference.
+
+Both lower paths must pass closer than both higher paths. The original
+distance ranges are fixed before swapping up to three additional pairs
+of holds within the approach. The rest of the input is identical in each
+pair. Repeated component trajectories are recorded, and a pair without
+a new trajectory is inconclusive. The two paths must span both distance
+ranges to test whether a closer pass predicts the same sustained response.
+The results are stored as Passage. They cannot verify a collision, fill
+in a missing bypass or grant an object an identity. A matching older
+unresolved collision study can acquire the new measurements on retest.
+
+If two early pulses bracket a change from the lower to the higher
+response and the pass moves farther away, the probe can try one new
+intermediate duration. Both orders are replayed. Boundary records
+distance, whether each path is new, and which reference readings it
+matches at onset and confirmation. A null result means the response
+could not be classified. The midpoint does not change the original
+distance ranges or the collision verdict.
+
+When the midpoint leaves two adjacent early holds with different
+responses, Passage.Timing tests the deciding field. The short and long
+traces must match the lower and higher gauge histories respectively
+through confirmation. The probe exchanges that one field of the longer
+hold with a later field, preserving total time on each input, release and
+observation horizon. It tries the next, middle and last available fields
+before the first gauge difference or earlier repeated sound, whichever
+comes first. Duplicate schedules are skipped.
+
+Through is the last field before that deadline. FirstDifference is the
+first different measured pose after the common binding, or zero for
+indistinguishable trajectories. Distance measures the minimum clearance
+to the reference centre. BoxGap measures the smallest gap between the
+two visible boxes. Neither box describes a game's physical hit area.
+CueContrast tests whether only the shorter hold produced a transient
+at the original cue field against the higher reference arms. This checks
+timing, not sound identity. Each shifted trial records the matching
+pre-event trajectory separately from its sound and gauge outcome.
+Missing poses leave the trajectory unknown. Delayed or inconsistent
+gauge changes leave the outcome unknown.
+
+If adjacent shifted trials have the same measured component trajectory
+but opposite outcomes, the probe can bisect that interval twice. Contrast
+records the nearest such pair and the first differing full image and
+audio fields through confirmation, using temporary fingerprints. Zero
+means no difference. Missing audio before a detectable difference gives
+a null field. This can expose a hidden state difference even when the
+whole visible history matches. A timing effect can rule out
+total hold time alone, but cannot distinguish two objects that move
+together or establish a collision with an unmeasured surface.
+
+### Identifying an interaction by sound
+
+PhysicalResponse.Audio is learned from the four initial crossover paths
+before testing additional interventions. A field supplies eight stereo
+energy measurements from SoundProbe. Two consecutive fields must show
+a distinctive change against the same three preceding fields. The
+signature stores their quantized relative rises, with common gain removed.
+A candidate must occur once under both continuations of one prefix,
+within one field of each other. A match anywhere before the indicator
+gap on either alternative, ambiguous candidates, or missing audio during
+discovery prevent learning. Either side can supply the event.
+
+An event belongs to the saved place lesson. Lower says which indicator
+trajectory accompanied it. The sound carries no universal reward or
+object identity. LowerCue still reports the older retrospective transient
+check, which uses reference audio and a later decay. Audio recognition
+can succeed even when that check misses a shifted event.
+
+For a new continuous observation, call `Listen()` on the saved
+`InteractionAudio`. Feed each field of interleaved stereo PCM to
+`listener.Add(stereo)` in order. An empty field breaks the history.
+Create a fresh listener after a rewind. Onset and Recognized count
+fields from the start of this stream. Only Recognized is the time the
+match became available. No screen, input, future sample or comparison
+branch is required at recognition time.
+
+When an event starts near a field boundary, part of its attack can
+enter the background estimate. The listener also checks the previous
+three-field baseline if the intervening field contains a weaker rise
+in the same bands. It still requires two matching fields. Consecutive
+matching windows share an observation and produce one report. A
+nonmatching window re-arms the listener. The same rules apply during
+discovery and replay. Onset refers to the first of the two matched
+fields, excluding any partial attack.
+
+When both continuations have a consistent waveform, Texture stores
+a second 16-byte signature from the recognition field. It measures
+autocorrelation of sample differences at 16 short lags. Channel products
+are summed separately so a sound can change sides. No PCM is saved.
+For these lessons a matching spectral rise also needs a waveform match.
+When another sound masks the rise, two successive energy increases can
+instead trigger a comparison with the added signal. The earlier background
+must be different, and the difference in autocorrelation must match the
+learned signature. This is an estimate, not source separation.
+
+Texture is optional. Old lessons continue to use energy alone until
+a matching retest supplies the missing signature. Reuse the same sample
+rate and field cadence as the recorded study. An event can precede
+different outcomes, and a dashboard bar can reverse during a mode
+change. Check other measurements before interpreting a match.
+
+The study tests the frozen signature against subsequent private trials
+before inspecting each trial's indicator readings. Trials counts hits,
+misses, false alarms, quiet alternatives and unclassifiable paths.
+MinimumLead and MaximumLead measure fields from recognition to the
+reference indicator gap, not from onset or to any arbitrary screen
+change. A trial must follow one reference history through confirmation.
+These are related branches of one fork, not independent episodes.
+No extra rollouts are requested. Neither a sound nor its validation
+statistics can establish a collision, bypass or physical cause.
+
+### Matching sounds to visible objects
+
+When a crossover study learns a sound, PhysicalResponse.AudioSource
+can identify a candidate by its colour and position at Field on the
+common approach. Anchor identifies the fixed reference at this fork.
+Through is the last field before the earlier of the two sound onsets.
+The same cutoff applies to every path, including quiet alternatives.
+No measurements at recognition time or during the later indicator
+change can explain the approach.
+
+The probe binds a compact, separate component in two consecutive
+observations shared by all four paths. It requires unambiguous forward
+and reverse matches up to the cutoff. The minimum distance from the
+reference centre to the component box must come within half the
+reference diagonal on both sounding paths. NearMax is the larger of
+those two distances. FarMin is the smaller distance on the two quiet
+paths. It must exceed NearMax by at least one pixel. A stationary
+alternative can supply a quiet comparison. Missing measurements
+cannot. Multiple qualifying components leave AudioSource empty.
+
+The thresholds stay fixed for subsequent interventions. Counts
+partition the same trials as Audio.Trials. NearEvents and FarQuiet
+count new trajectories with agreement between sound, indicator
+history and proximity. Repeated counts duplicate trajectories with
+the same outcome, including replays of the original evidence.
+Opposed counts contrary results. ConflictingPath flags the same
+measured trajectory with opposite sound and indicator outcomes,
+even between the thresholds. Missing evidence, an earlier sound
+inside the visual window, mismatched audio and indicator outcomes,
+and otherwise undecided distances count as Unknown.
+
+Supported requires at least two fresh agreements on each side and
+no opposition. ContactId is stricter. The independent mechanism study
+must verify an object collision, the sound must identify the lower
+side without misses or false alarms, and the same component must
+follow the measured track into contact only on both sounding paths
+by Through. The ID belongs to the reference branch. This leaves
+PlaceEffect.Cause and its separate confirmation rules unchanged.
+An older saved response can acquire this evidence on a matching
+retest. No new rollouts or raw images are stored in the lesson.
+
+### Estimating state hidden between screen updates
+
+PhysicalResponse.State is a local predictor for two indicator histories
+at a saved fork. A lower reading has no universal reward or penalty.
+The predictor can learn from a study without sound or a verified contact.
+It never changes the contact verdict.
+
+Through stops before the first indicator gap, any earlier learned sound
+on either discovery continuation, or an earlier transient on the lower
+branch. It never extends beyond the two tested holds. Both original
+controls are expanded to individual fields up to this common deadline.
+The model measures input relative to the control that produced the
+higher readings. Each field retains a fraction of the previous rate and
+adds one for that control or zero for the other. The sum of those rates
+is normalized by the sum for a continuous hold. Retention of zero
+measures hold duration. Partial retention models fading momentum, and
+full retention integrates acceleration. Earlier inputs can matter more
+even when total hold times are equal.
+
+In parallel, the probe averages changes in the spatial colour descriptor
+relative to the starting image. This captures the path of visible changes
+even if the final images coincide. Animation and camera motion can also
+affect it. The four reference branches define two average motion patterns.
+MotionWeight blends relative similarity to those patterns with the input
+estimate. The learner chooses the widest gap between the two outcome
+classes across the tested combinations. It withholds the model if no
+combination separates them, if identical controls at the same fork
+produce inconsistent prefixes or outcomes, or if either class has fewer
+than two distinct measured prefixes.
+
+Correct and Wrong score fresh interventions using only preceding
+examples before adding the current label. Abstained includes the initial
+reference examples. Repeated counts replays of the same input prefix,
+including different suffixes. Unknown covers unusable measurements and
+outcomes outside both reference histories. Aliases counts fresh trials
+whose full image sequence through the deadline matches an earlier trial
+with the opposite indicator outcome. Recovered counts correct advance
+predictions on these trials. Adaptive trials from one fork are related.
+Accuracy on the final fitted examples is a separate measurement.
+
+To retest a stored PlaceEffect, start a new PhysicalResponseProbe at
+the same fork and supply one picture per field through State.Through.
+Call probe.EstimateState(place, inputs) with the actual input segments.
+Momentum and Travel report the final rate and integrated position,
+each relative to holding the higher-branch input throughout. MotionSimilarity
+is the relative match to the higher motion pattern. Score below Threshold
+predicts the lower branch. These are normalized filter values, not physical
+units or probabilities. Use probe.PredictLower(place, inputs) for just the verdict.
+The prediction needs no indicator or sound samples. It ignores later
+fields and declines an unfamiliar control, a pointer impulse, a short
+prefix or a different starting image. An identical image alone cannot
+establish that two forks share internal state. The caller must retain
+the lesson's source and frame cadence. The saved model carries the
+first frame digest, two compact motion patterns, filter parameters and
+counts. It does not store raw frames or control sequences.
+
+### Transferring a response to an unfamiliar fork
+
+The exact-fork predictor still requires the original first frame.
+To test transfer during practice, give a new PlaceEffect with measured
+early-input Timing to EncounterMemory.StudyResponse(target, sample).
+It runs the same four reference paths and private interventions as
+ObjectAttribution.StudyResponse. The returned Response is the local
+study. Store it on the target timing as usual. Transfer is an optional,
+temporary session recording how the source models performed. Existing
+places loaded from memory supply the models. The session never rewrites
+the source or uses its predictions as labels for the target.
+
+For predictions before running follow-ups, use
+EncounterMemory.BeginStateTransfer(target, sample). It samples only the
+four references when there are eligible sources. These crossed holds
+establish which control now leads to the higher indicator, the time
+window and two new movement patterns. A target with a previously fitted
+response is recalibrated from these paths. No target follow-up outcomes
+are required. The section must use consistent indicator semantics and
+field cadence. The order and duration of the two holds may change.
+
+Sources need the same section and pair of held control sets, a different
+source and first frame, at least two correct advance predictions, and
+more correct than wrong. A source contributes retention, motion weight
+and its normalized threshold. Input history is integrated over the
+target window, with the control polarity and visual descriptors from
+the target. A motion-dependent rule needs distinct target movement
+patterns. Rules must separate every target reference. Conflicting
+fits for one source frame are excluded and identical rules count once.
+Calibration returns null when no rule qualifies.
+
+Use a fresh PhysicalResponseProbe for each path from that target fork.
+After Through fields, PredictLower(probe, plan) forecasts the lower
+indicator outcome. BorrowedEstimates returns the direct estimates
+individually. Project shows how each rule arrived at its vote.
+LocalAverage gives a target-only comparison, even after all source
+rules retire. These queries ignore suffixes, gauges and sounds and
+leave the study unchanged.
+
+A wide separation on the reference paths can make a visual rule look
+decisive even when travel and visible motion changed together. For a
+score strictly between the highest observed lower-branch score and the
+lowest higher-branch score, the target evidence permits more than one
+cutoff. In that case a motion-dependent rule uses the local average.
+Input-only transfers and scores outside the open interval keep their
+direct verdict.
+
+The average includes every filter that separates all measured target
+prefixes. This includes input-only filters. Pure vision counts once
+because retention has no effect on its score. Each filter contributes
+the width of its compatible cutoff interval, including the source
+filter when present. The portion below the query score supports the
+higher outcome. HigherFraction measures sensitivity to the choice of
+filter and cutoff. It does not estimate an outcome probability.
+StateAverage.Models counts all compatible filters. When the average
+is used, StateProjection.Alternatives excludes the source filter.
+
+Call Observe(probe, plan) on a completed intervention with indicator
+history through confirmation and the original audio where available.
+Each measured trial reports the borrowed and local forecasts made
+before its outcome was used. BorrowedLower records the adjusted vote.
+If sources disagree, abstain or retire, AveragedFallback records the
+target average's verdict. An exact tie there defers to LocalLower,
+the original widest-gap fit. PredictedLower gives the final choice.
+The saved local rule and its accuracy still describe that single fit.
+If the direct visual cutoff fails but the scores still separate both
+classes, only the cutoff moves to the midpoint of the remaining interval.
+The adjustment belongs to this fork. An impossible ordering, including
+identical scores for opposite outcomes, retires the rule. A contradicted
+input-only rule still retires immediately. Unknown and repeated trials
+give no additional credit. A conflicting replay of the same input prefix invalidates the
+session. Start again at a new fork. These estimates are evidence for
+experimentation and never directly apply controls or confirm collisions.
+
+### Forecasts from paired encounter samples
+
+When practice has saved an AttributionTrial without an early-input
+timing study, call EncounterMemory.BeginContrastTransfer with the
+PlaceEffect, trial.Times, trial.Paths[0] and trial.Paths[1]. Supply the
+two original holds followed by release, in the order of the controls
+on the effect. Do not include the crossed paths in calibration.
+The times must match ObjectAttribution.ObservationFields. The two
+paths must start with the same scene descriptor. The first indicator
+gap of at least .025 must persist in the same direction at the next
+sample. The study declines unstable references or a short lead-in.
+
+ContrastTransfer.Through is the last sampled field before that gap.
+For a fresh plan at the same fork, PredictLower(plan, times, path),
+LocalAverage and Project need only the observations through that
+field. Pass the original field numbers. The queries ignore indicator
+values and later observations. For each interval the study projects
+the change in scene descriptors relative to the lower path onto the
+difference between the two reference changes. This ignores motion
+perpendicular to the distinguishing direction. It weights squared
+velocity by elapsed fields and averages two estimates, one over the
+whole prefix and one with older evidence discounted by .75 per field.
+Each estimate is bounded between the reference scores of zero and
+one. If either estimate falls outside that range before clipping,
+transferred visual rules defer to the local average. An extrapolation
+can otherwise look like an exact reference match. Identical reference
+motion gives a neutral score of .5. Use
+the same descriptor, indicator and cadence throughout the session.
+An initial scene match alone cannot verify the identity of a fork.
+
+Input integration advances by actual fields between observations.
+An empty hold adds no drive to either control while momentum carries
+forward. A release inside the forecast window makes even an input-only
+source cutoff uncertain within the target gap. An unrelated control,
+a pointer impulse or an entirely neutral prefix gives no prediction.
+Sources require the same section and pair of controls as in a full
+study. With no compatible source, InitialRules is zero and the session
+offers the local comparison alone.
+
+Call Observe with the completed path through Confirmation. Both
+indicator readings at the gap and its confirmation must be within
+.025 of exactly one reference pair. Other outcomes stay unknown.
+Each distinct input prefix counts once. A conflicting repeat invalidates
+the session. Unlike a full timing study, the paired forecast concerns
+only those two readings. It cannot verify when the effect began on
+the new path, establish a cause, or promote a saved physical rule.
+
+### Learning the effect of control timing
+
+The paired and full-rate studies can still make a local forecast when
+every ordinary filter contradicts a measured outcome. This needs at
+least two distinct prefixes on each side, including calibration paths.
+Conflicting replays invalidate the session as before.
+
+For each retention rate, CopperPlay tracks the time since a direct
+switch, release or resumption of input. Each event sets its trace to
+one, then the trace decays on each subsequent field. A fourth trace
+measures the fraction of time spent neutral, weighted by recency.
+Holding the same controls across consecutive segments creates no event.
+Full-rate studies accept the original two held controls. Paired studies
+also record neutral spans.
+
+The study checks whether it has seen the same combination of events
+at this fork. Matching timing or two different timing patterns for
+that combination suffice. A pattern records the most recent field of
+each event and total neutral time. Two measured prefixes with the
+same outcome can also support testing new timing if they swap the
+two controls on every active field and have identical neutral spans.
+This tests whether the response could be shared across directions.
+It still requires model agreement and cannot extend switch-only
+experience to a release.
+
+Each timing model blends one varying trace with a travel or visual
+score. Both signs of the timing effect are possible. Each measured
+outcome narrows the region of compatible blend weights and thresholds.
+For a new prefix the study computes what fraction of this region would
+predict the higher reading. Regions with negligible area are discarded.
+StateTrial.Timing reports the range of these fractions across surviving
+models and counts by event type. These fractions describe sensitivity
+to the parameters. They do not measure the probability of success.
+
+PredictedLower uses the timing forecast only if every surviving model
+has a strict majority on the same side. A split, tie or absence of
+support leaves the prediction unknown. Observe can still learn from
+the measured outcome. The timing evidence stays at the current fork.
+LocalAverage, the saved single filter and its counters keep their
+original meanings.
 
 ### Visual contact checks
 

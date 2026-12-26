@@ -999,6 +999,184 @@ the measured outcome. The timing evidence stays at the current fork.
 LocalAverage, the saved single filter and its counters keep their
 original meanings.
 
+### Practising uncertain control transitions
+
+Call `ContrastTransfer.PracticeTransitions(target, times, prefix, budget, sample)`
+or `StateTransfer.PracticeTransitions(prefix, target, budget, sample)` in
+private practice. Use the same input sets, fork and observation format
+as for prediction. The target needs only the prefix through `Through`.
+The sampler must start every trial from that checkpoint and return the
+requested observations. Keep the performance run separate. No sampler
+is called by `PredictLower`.
+
+The learner moves one switch, release or resumption earlier and later,
+starting with one field and doubling the offsets within adjacent holds.
+It can also swap the two active controls without changing event times.
+When possible it tests both sides of a boundary before adding examples
+on the same side. Generated paired trials release after the prefix and
+run through `Confirmation`. Full-rate trials continue the last hold to
+the original release, then observe through the field before projected
+contact. Neutral intervals inside the prefix require a paired study.
+
+When replaying a short comparison from `ObjectAttribution.Experiment`,
+reverse the complete input segments, keeping the duration attached to
+each control. For an odd number of active fields this also moves the
+switch by one field. Swapping only the held sets at fixed times creates
+a different practice trial. Check the replay against the archived scenes
+before learning from a reconstructed plan.
+
+For offline practice, pass an optional `available` array of recorded
+input plans covering the observation horizon. The learner ranks inputs
+without seeing the recordings. It accepts variations in the duration
+of the same ordered holds, matched reversals, or a single replacement
+at fixed transition times. The sampler receives a canonical plan with
+adjacent identical controls combined and the continuation clipped to
+the requested horizon. Match by field inputs, not segment boundaries.
+An empty array supplies no recordings. Omitting the array generates probes.
+
+#### Requesting fresh practice after archive lookup
+
+Both study types also accept a separate checkpoint sampler. Pass a
+non-null array of archived plans and independent limits for the two
+sources. For example, a paired study can use
+
+```csharp
+var result = study.PracticeTransitions(target, times, prefix,
+    budget: 3, sample: ReadRecording, available: recordedPlans,
+    freshBudget: 3, freshSample: ReplayPrivateCheckpoint, cancel: cancel);
+```
+
+The archive callback receives only plans from the supplied library.
+The fresh callback receives generated plans and the same observation
+deadlines. Restore the original private checkpoint for each fresh trial.
+The learner keeps measurements and timing comparisons from the archive
+in the same study. It excludes the target, measured inputs and all valid
+recorded prefixes from generation, even when the recording was inconclusive
+or the continuation differs. Every attempted trial consumes one unit of
+its own budget. A zero fresh budget prevents checkpoint execution.
+
+After archive exhaustion or the archive limit, `FreshReason` explains
+which evidence was missing. The decision uses the target prefix and
+measurements already taken. It never uses the target outcome.
+
+| Reason | Evidence |
+|---|---|
+| `undecided` | No forecast is available. |
+| `split outcomes` | The same control order produced both outcomes. |
+| `untested duration` | No new measurement and fewer than two comparable releases. A steady input can have the same normalized travel for every duration. |
+| `no measurement` | No new measurement and neither the local estimate nor the timing models strongly support the forecast. |
+| `indistinguishable motion` | The recorded trials with usable outcomes all match the target's visible prefix, without support for the forecast from the same control order. |
+
+An already measured target, a conflict, or a supported early stop ends
+practice without a fresh request.
+
+`ArchiveStop` and `AfterArchive` describe the archive stage. `FreshReason`
+also exposes a request when no fresh sampler is configured. A request
+can yield zero trials if no new eligible plan exists. `FreshCount` and
+`TransitionTrial.Fresh` report actual work. `Stop` and `After` describe
+the final result. For generated-only practice there is no archive stage.
+
+#### Selecting trials
+
+When fresh practice starts without a new measurement, the planner
+can move a one-field input earlier and later without changing its
+duration. It needs two free trials and enough room on each side to
+preserve the neighbouring phases. This separates the effect of moving
+the pulse from the effect of making it longer.
+
+For a direct switch between two held controls, the trials one field
+earlier and one field later can give opposite answers. If the share of
+active fields falls exactly halfway between the remaining compatible
+cutoffs, a wider timing shift cannot resolve that tie. With fresh paired
+practice available, the planner can keep the switch time and release
+the second control one field early. Both controls must still occur.
+The trial spends one remaining slot and follows the usual exclusions
+for archived and measured prefixes. The learner fits the observation
+at its actual duration. It never assigns that outcome to the target.
+An inconclusive trial consumes its slot and is not retried in this call.
+
+When several shifts of one edge are equally close and have the same
+priority, the learner tests the one that gives a larger share of active
+fields to the control associated with the opposite forecast. This choice
+uses only the proposed inputs. The learner still tries to measure both
+sides of a boundary. If a probe gives no clear outcome, it tries other
+nearby edges before widening that comparison.
+
+The timing model needs at least two measurements of each outcome.
+If releases one field before and after the target agree but the model
+still abstains, practice checks for a lone example of the other outcome
+with the same held input. When available, it tests a release farther
+out on that side. The trial must still produce a measurable result
+before it contributes evidence.
+
+An active input lasting one field between two different neighbours
+can only get shorter by disappearing. After measuring an extension to
+two fields, the planner can test zero fields by letting the displaced
+neighbour take that field. This keeps the other boundary fixed. An
+inconclusive extension cannot unlock this comparison. The shorter
+plan counts as a separate observation with its own sequence.
+
+An unresolved switch followed by a release can also be compared with
+holding the initial control until the same release. The generated plan
+removes the switch and leaves the release fixed. A recording at another
+release time qualifies only after the learner measures a switched plan
+with the same control order and that release time. This helps separate
+the effects of switching and duration. It does not label the target or
+relax the agreement required of the timing models.
+
+For a switch followed by a release with an existing forecast, reversing
+the inputs at an unfamiliar release time can confound order and duration.
+Practice defers that reversal until it has measured the target input
+order or a plan with the same uninterrupted exposure and release time.
+The reference holds can supply that measurement.
+
+When a paired study has only its two calibration holds and the recording
+library offers no usable ordinary probe, the planner can try a different
+ending. The plans must share at least one transition, with at most one
+change in the timing of the shared transitions. One plan adds a single
+final hold, release or resumption. A shared neutral tail must start at
+the same time and is excluded from the overlap calculation. More than
+half the remaining fields must agree. Each shared phase must overlap
+for at least half the longer duration, except the last common phase,
+where the extra transition can cut the phase short and the shorter
+duration is used. Practice tries the nearest eligible plan first and
+disables this fallback after the first usable measurement.
+
+When a target already has a forecast and contains multiple transitions,
+the learner checks that each corresponding hold and neutral span overlaps
+for more than half of the longer span. A shift of a single edge by one
+field is always eligible. Wider changes can qualify in two ways.
+
+* With partial overlap in every span, a measured reversal at the proposed
+  timing lets the learner complete a comparison of opposite controls.
+* A measurement of the same sequence on the other side can bracket
+  the target. Each transition time must fall at the same fraction
+  between the two plans. For example, switch and release at fields
+  6 and 12 are halfway between offsets (3, 6) and (9, 18).
+
+The learner checks again after each measurement. An unmeasured plan
+cannot support another. The stop reason `no comparable timing` means
+alternatives remain but none qualify. Exact reversals and substitutions
+keep transition times fixed. Single transitions and targets with no
+initial forecast retain the wider search range.
+
+Each sampler call costs one unit, including an inconclusive trial.
+Previously measured prefixes, the target prefix and equivalent plans
+with different continuations cannot be selected. A strong prediction
+alone does not establish that the transition has been tested. Early
+stopping normally requires two matching outcomes for the same ordered
+holds and either strong local support or agreement of the timing models.
+For a single switch, a release substitution tests a different transition.
+The planner can skip that substitution when a measured switch in the
+target order and a reversal at the target timing both support the
+forecast and no measured switch in the target order disagrees.
+Each measurement goes through `Observe` before the next selection.
+The result reports the forecasts before and after practice, the stop
+reason and the attempted plans with their outcomes. An unusable target
+returns null. Cancellation leaves earlier completed measurements intact.
+The study stays local to the fork. A changed forecast cannot verify a
+cause or promote a persistent lesson.
+
 ### Visual contact checks
 
 Dense observations rescale motion predictions to the new field interval.
@@ -1115,3 +1293,11 @@ This is conditional evidence. Bounding boxes can touch without a physical
 collision, the camera can follow the controlled object, and changing input
 order can itself change a gauge. A gauge may not reflect objective progress.
 No object receives a universal reward or penalty.
+
+### Sampling integrity
+
+The sampler receives private copies of the input plan and observation times.
+Return observations at exactly those times from the same starting checkpoint.
+A missing result or a modification to either request is counted against the
+trial budget as unknown and supplies no evidence. The host remains responsible
+for verifying the checkpoint and the inputs actually executed.

@@ -23,7 +23,7 @@ public readonly record struct StateProjection(ResponseEstimate Direct,int Altern
 
 // One private fork, including the four calibration paths. No references
 // to the donor memory or its game state survive calibration.
-public sealed class StateTransfer
+public sealed partial class StateTransfer
 {
     readonly PhysicalResponseProbe.StateCheck check;
     readonly List<StateTrial> trials=[];

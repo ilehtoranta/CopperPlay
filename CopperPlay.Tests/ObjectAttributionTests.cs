@@ -196,6 +196,56 @@ public sealed class ObjectAttributionTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void FollowUpMeasuresUniqueArrivalsWithoutPromotingLocalIds(int fault)
+    {
+        var trial=Targeted();
+        var arrival=trial.Origin[1];
+        trial=trial with {Origin=trial.Origin.Where(o=>o!=arrival).ToArray()};
+        var paths=trial.Paths.Concat(trial.FollowUp!.Paths).ToArray();
+        for(int p=0;p<paths.Length;p++)
+        {
+            var path=paths[p];
+            int local=p<4 ? arrival.Id : 100+p;
+            for(int i=0;i<path.Length;i++)
+            {
+                var parts=path[i].Objects.Select(o=>o.Id==arrival.Id ? o with {Id=local} : o).ToArray();
+                if(i<2)
+                {
+                    // A bystander diverges before the target arrives. Each
+                    // intervention also gives the target its own local ID.
+                    parts=trial.Origin.Append(arrival with {Id=local,Samples=i+1}).ToArray();
+                    parts[2]=parts[2] with {X=parts[2].X+p};
+                    if(p==7 && i==0)
+                    {
+                        if(fault==1) parts[^1]=parts[^1] with {Shape=1};
+                        if(fault==2) parts=[..parts,parts[^1] with {Id=200}];
+                        if(fault==3) parts[^1]=parts[^1] with {Id=201};
+                        if(fault==4) path[i]=path[i] with {Pace=.3};
+                    }
+                }
+                if(fault==5 && p==7 && i==3)
+                    parts=parts.Where(o=>o.Id!=local).Append(arrival).ToArray();
+                path[i]=path[i] with {Objects=parts};
+            }
+        }
+        var result=ObjectAttribution.Assess(trial,Place);
+        Assert.Null(result.Cause);
+        var observations=Assert.IsType<ContactExperimentResult>(result.ExperimentResult).Observations;
+        if(fault is >=1 and <=4) Assert.Empty(observations);
+        else
+        {
+            Assert.Equal(new[]{6,0,8,0},observations.Select(o=>o.FirstTouchField));
+            Assert.Equal(fault==5 ? 8 : 0,observations[3].FirstMissingField);
+        }
+    }
+
+    [Theory]
     [InlineData(.3,true)]
     [InlineData(.7,false)]
     [InlineData(.5,false)]

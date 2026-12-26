@@ -36,7 +36,12 @@ public static partial class ObjectAttribution
         for(int i=a.Start;i<times.Length && times[i]<=onset;i++)
         {
             if(a.Read(path[i]) is not {} p || b.Read(path[i]) is not {} q)
+            {
+                if(touch==0 && x.Length==1 && y.Length==1 && times[i]<onset &&
+                   SeparatedThrough(path,path,i,Array.FindLastIndex(times,t=>t<=onset),x[0],y[0],out var gap))
+                    return new(0,0,Math.Min(min??gap,gap));
                 return new(touch,times[i],min);
+            }
             double distance=Interval(x,y,p,q,out _);
             min=Math.Min(min??distance,distance);
             if(touch==0 && distance<=1) touch=times[i];

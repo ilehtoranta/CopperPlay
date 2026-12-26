@@ -20,6 +20,7 @@ public sealed class ContrastDiagnostics
     public string Outcome {get;internal set;}="";
     public int OnsetField {get;internal set;}
     public int ClearedByMembers {get;internal set;}
+    public int ClearedAcrossGap {get;internal set;}
     public int GroupedLostTrack {get;internal set;}
     public int GroupedPairs {get;internal set;}
     public int EligiblePairs {get;internal set;}
@@ -356,7 +357,15 @@ public static partial class ObjectAttribution
                     // Neither a missing measurement nor a predicted position
                     // can prove contact or avoidance. Reject a visible near
                     // encounter on the other route while the pair is lost.
-                    if(++gap>MaxPairGap || gap>6 && k==onset)
+                    gap++;
+                    if(!grouped && !recovered && k==onset && gap>=2 &&
+                       SeparatedThrough(x,trial.Paths[index],k-gap+1,onset,px[0],qx[0],out _) &&
+                       SeparatedThrough(y,trial.Paths[index+1],k-gap+1,onset,py[0],qy[0],out _))
+                    {
+                        stats.ClearedAcrossGap++;
+                        break;
+                    }
+                    if(gap>MaxPairGap || gap>6 && k==onset)
                     {stats.GapExpired++;break;}
                     if(k==onset) {stats.MissingAtOnset++;break;}
                     bool Near(EncounterSample frame,ObjectTrack[]? first,ObjectTrack[]? second)
@@ -464,6 +473,12 @@ public static partial class ObjectAttribution
                                 stats.ExtendedClearance++;
                                 break;
                             }
+                        }
+                        if(!grouped && l<onset && SeparatedThrough(left<right ? y : x,
+                            trial.Paths[index+(left<right ? 1 : 0)],l,onset,priorA[0],priorB[0],out _))
+                        {
+                            stats.ExtendedClearance++;
+                            break;
                         }
                         stats.MissingBypassMeasurement++;
                         Blocked(times[l],"missing bypass measurement");

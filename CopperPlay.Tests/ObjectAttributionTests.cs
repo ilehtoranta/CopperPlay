@@ -1211,6 +1211,103 @@ public sealed class ObjectAttributionTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    public void LongClearanceRequiresContinuousPixelsAndConfirmedReturn(int fault)
+    {
+        var trial=Trial();
+        foreach(var route in trial.Paths)
+            for(int i=0;i<10;i++) route[i]=route[i] with {Pace=.5};
+        var path=trial.Paths[1];
+        int id=fault==7 ? 3 : 1;
+        var raw=path.Select(_=>Array.Empty<ObjectTrack>()).ToArray();
+        for(int i=0;i<path.Length;i++)
+        {
+            var sample=path[i];
+            var part=sample.Objects[id-1] with {Shape=65535,Samples=i<3 ? i+1 : i-7};
+            raw[i]=[part with {Id=0,Samples=1}];
+            sample.Objects[id-1]=part;
+            if(i>=3 && i<=10)
+                path[i]=sample with {Objects=sample.Objects.Where(o=>o.Id!=id).ToArray()};
+        }
+        if(fault==1) raw[6]=[];
+        if(fault==2) raw[6]=[raw[6][0],raw[6][0] with {Y=21}];
+        if(fault==3) path[6]=path[6] with {Objects=[..path[6].Objects,raw[6][0] with {Id=100}]};
+        if(fault==4)
+            for(int i=11;i<path.Length;i++) path[i]=path[i] with {Objects=path[i].Objects[1..]};
+        if(fault==5) path[12].Objects[0]=path[12].Objects[0] with {Samples=4};
+        if(fault==6)
+            for(int i=3;i<=10;i++) raw[i][0]=raw[i][0] with {X=raw[i][0].X+Math.Min(2*(i-2),3*(11-i))};
+        TrackContinuity.Extend(path,raw,trial.Times);
+        Assert.All(path[3..11],s=>Assert.Empty(s.Additional));
+        var result=ObjectAttribution.Assess(trial,Place);
+        Assert.Equal(fault is 0 or 7,result.Cause!=null);
+        Assert.Equal(fault==0 ? 1 : 0,result.PrimaryEvidence!.ExtendedClearance);
+        if(fault==7) Assert.True(result.PrimaryEvidence.ClearedAcrossGap>0);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void SplitAvoidanceNeedsEveryPieceAndAConsistentSide(int fault)
+    {
+        var trial=Trial();
+        foreach(var route in trial.Paths)
+            for(int i=0;i<10;i++) route[i]=route[i] with {Pace=.5};
+        var path=trial.Paths[1];
+        var raw=path.Select(_=>Array.Empty<ObjectTrack>()).ToArray();
+        ObjectTrack Part(int y,int length)=>new(0,1,26,y,4,length,4*length){Shape=65535};
+        var anchor=Part(20,24) with {Id=1,Samples=3};
+        path[1].Objects[0]=anchor with {Samples=2};
+        path[2].Objects[0]=anchor;
+        for(int i=3;i<path.Length;i++)
+        {
+            path[i]=path[i] with {Objects=path[i].Objects[1..]};
+            if(i<=10)
+            {
+                raw[i]=[Part(12+i,11),Part(24+i,11)];
+                path[i]=path[i] with {Groups=[new(1,raw[i],i-2){SplitFrom=anchor}]};
+            }
+        }
+        raw[11]=[Part(29,24)];
+        raw[12]=[Part(30,24)];
+        if(fault==1) raw[6]=raw[6][..1];
+        if(fault==2) raw[6][0]=raw[6][0] with {X=25};
+        if(fault==3) path[6].Objects[0]=path[6].Objects[0] with {X=10};
+        if(fault==4) raw[12]=raw[11];
+        if(fault==5) path[6]=path[6] with {Objects=[..path[6].Objects,raw[6][0] with {Id=77}]};
+        if(fault==6) raw[8]=[];
+        if(fault==7) raw[6]=[..raw[6],raw[6][0]];
+        if(fault==8)
+        {
+            // A reappearance far along the strip cannot explain a
+            // side change that happened during the last blind interval.
+            path[9].Objects[0]=path[9].Objects[0] with {Y=80};
+            for(int i=10;i<=11;i++)
+                path[i]=path[i] with {Groups=[],Objects=[anchor with {Samples=i-6,Y=28},..path[i].Objects]};
+            path[10].Objects[1]=path[10].Objects[1] with {X=10,Y=80};
+        }
+        TrackContinuity.Extend(path,raw,trial.Times);
+        Assert.All(path[3..],s=>Assert.Empty(s.Additional));
+        var result=ObjectAttribution.Assess(trial,Place);
+        Assert.Equal(fault==0,result.Cause!=null);
+        Assert.Equal(fault==0 ? 1 : 0,result.PrimaryEvidence!.ExtendedClearance);
+    }
+
+    [Theory]
     [InlineData(7,true)]
     [InlineData(8,false)]
     public void LongBlindPeriodRequiresTwoFreshSeparatedSamples(int missing,bool expected)

@@ -437,6 +437,26 @@ corrected track can invalidate the original contact hypothesis. In that case
 the old follow-up plans cannot confirm a cause. Re-evaluate the original
 comparison before using any recorded intervention.
 
+### Clearance across longer gaps
+
+The comparison tracker can lose an ID while the raw components remain
+visible. CopperPlay checks each intervening sample for separation. A compact
+component needs a unique sequence of compatible, unassigned detections and
+two fresh measurements of the original track on return.
+
+A narrow region may break into pieces. When each piece stays within the
+same row or column band, only separation across that band is usable. The
+pieces must maintain overlapping coverage between samples with consistent
+pixel density. A returning track or two distinct, nearly full measurements
+after onset must confirm the band. Crossing sides, losing both objects,
+missing a required sample or finding conflicting ownership stops the check.
+These measurements cannot establish contact or supply a motion estimate.
+
+ClearedAcrossGap counts pairs excluded on both routes through onset.
+ExtendedClearance includes bypasses verified using these checks. These
+results need the raw detections restored by DetectionReplay.Reobserve.
+An observation without that evidence remains unresolved.
+
 ### Delayed clearance
 
 A new intervention can change the effect onset. The original bypass

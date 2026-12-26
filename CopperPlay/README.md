@@ -526,3 +526,93 @@ from the same origin. The returned effort is a search suggestion.
 * `FailureMemory.Encode` returns bounded versioned bytes. Persist atomically
   in host storage and restore with `FailureMemory.Open` in the same scope.
   In-progress decisions and pending transitions remain local to the session.
+
+## Feedback between model decisions
+
+The development package advertises `CopperPlaySupportsFeedbackControl`.
+A model can choose a target and a menu of maneuvers for a whole stretch of
+play. The host samples the guest once per field and retains ownership of
+execution, cost accounting and replay.
+
+* `PursuitTarget.Steer` projects the observed position using the displacement
+  expected from the current steering input after release. Supply momentum
+  in position units per field. A positive result requests motion towards
+  larger coordinates. The deadband includes both boundaries.
+* `BendProfile.Ahead` projects distance at the current pace and looks up a
+  previous attempt's signed curvature. A strict majority of the observations
+  for a unit of distance must agree. Keep each profile within one course
+  and freeze it for the duration of a retry so every trial has the same
+  information. The build flag is `CopperPlaySupportsBendProfile`.
+* `StepController.Next` maintains a momentary command until the observed
+  level changes or the hold times out. Both events force a release before
+  retrying. Use separate instances per actuator. Call `Fork()` alongside
+  a simulation snapshot to preserve a pending press or release delay.
+* `RolloutSearch<TState>` takes an ordered menu of up to 64 candidates.
+  The host simulates each candidate from the same immutable parent and
+  returns a scored child or null for a rejected trial. Higher scores win,
+  ties favor the earlier move and a terminal child ends evaluation. The
+  stopping predicate sees the number tested in this call and best score
+  so far. Rewind restores one parent and excludes the selected action and
+  rejected actions there. Runners-up remain eligible for re-evaluation.
+  Keep the menu order and simulation deterministic at each parent.
+  The history bound limits retained parents. The host still needs limits
+  on trials, fields and model requests.
+
+A selected rollout describes a prediction. Check its input history by
+replaying from the original guest and compare the resulting state before
+accepting the recording. Establish game completion separately.
+
+## Predict while playing (experimental)
+
+`AheadPlanning<T>` lets a host plan toward the next input boundary while
+its current committed macro is being executed. It is not a faster model:
+latency is hidden only when prediction and planning finish within an
+already justified stretch of play.
+
+1. On the host decision thread, copy the current complete simulator
+   state and the necessary model context. Identify the edition,
+   execution revision, current field and full authoritative state.
+2. Call `TryStart` with the current committed macro. The prediction
+   callback advances only the isolated snapshot by that macro's exact
+   fields, then returns its full endpoint identity and immutable
+   observation. The planner consumes that observation on a worker.
+   Do not send the simulator snapshot, state hash or proprietary
+   memory to a remote model. The host owns request budgets and consent.
+3. Execute the current macro normally. At the exact endpoint call
+   `Poll` with the live state, legal controller inputs and remaining
+   field budget. A Ready result is only a candidate, consumed once:
+   run the normal host checks (mutually exclusive controls, terminal
+   state, visual/goal review, budget) before committing it.
+4. If Pending, pause at the boundary and await `Completion`, or
+   invalidate and fall back to ordinary planning. Do not blindly wait
+   or advance beyond the boundary while using the stale answer.
+   Unavailable, Invalid, Failed and Stale also use ordinary planning.
+   Cancel and increment the revision on any human override, rollback,
+   reset or objective/configuration change. Never apply a stale result.
+   A cancelled provider must actually finish before another prediction
+   job may start. Settle its usage through the existing host ledger.
+5. On each accepted candidate, repeat the process. Do not add automatic
+   release fields at joins; preserve complete held input state.
+
+The host must serialize live state access, snapshot creation and
+candidate application on its own decision thread. A frame image alone
+is not sufficient for an endpoint match. Speculation requires a
+deterministic private simulator or equivalent exact replay proof; if
+the host cannot supply this, do not enable this path. This library API
+does not by itself enable the feature in the CopperScreen UI. It has
+no game-specific assumptions, model/network dependency, or automatic
+inference retries. Its tests use a deterministic sample host.
+
+## Persistent strategic objectives (experimental)
+
+GoalHierarchy separates the fixed user objective and its success criterion from a medium-term milestone and short tactical intention. A host may use a slower strategist when ReviewRequired is true and a faster controller between reviews. GoalHierarchy retains the bounded verified history; change strategy after verified achievement, loss, three stagnant attempts or eight attempts. Reconsider explicitly when no viable plan exists. StrategicPlanning.Select compares equal-duration independent simulator branches from the same exact anchor and revision, prioritizing safe milestone progress over other visible improvement. Unknown safety can be enabled for bounded exploration; confirmed loss cannot win. Before Commit, verify the actual full endpoint matches the selected trial. A milestone requires separate observed evidence, not merely a high speculative score. The host owns the models, budgets, simulation, actual state and evidence collection; no game-specific policy or remote service is built into this library.
+
+MacroDiversity builds a bounded equal-time digital control menu from supplied legal combinations, model suggestions and recent failures. It compares field-weighted Jaccard distances between held sets, ignores mere segment formatting, includes a neutral comparator, and chooses additional distinct phased alternatives. HorizonEvidence combines early and late risk conservatively, credits the late result rather than a transient peak, and never hides an early loss. StrategicPlanning uses a caller-supplied bounded novelty score only to break ties after safety, milestone and progress. Mouse deltas require the host's own comparator; this feature does not synthesize them.
+
+### Risk in both searches
+
+A non-null rollout defaults to host-confirmed safety for compatibility. Explicitly
+set Risk to StrategicRisk.Unknown when evidence is incomplete. Advance ignores
+unknown results. AdvanceWithRisk and StrategicPlanning.Select allow them only
+with exploreUnknown enabled, behind safe choices and never as proof of completion.
+Loss always excludes a candidate, even with a high score or terminal flag.

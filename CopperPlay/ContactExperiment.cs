@@ -23,6 +23,26 @@ public sealed record ContactExperimentResult(string Reason,ContrastDiagnostics? 
     public ContactObservation[] Observations {get;init;}=[];
     public double? NarrowGain {get;init;}
     public double? WideGain {get;init;}
+    public double? StartingGap {get;init;}
+    public ApproachStart? Approach {get;init;}
+    public MotionRetry? Retry {get;init;}
+    public string NarrowGeometry=>Geometry(0);
+    public string WideGeometry=>Geometry(2);
+
+    // Describe the nominated pair independently of the gauge. Seeing
+    // different release times does not establish a fresh contact.
+    string Geometry(int p)
+    {
+        if(Observations.Length!=4 || StartingGap==null) return "unbound pair";
+        if(StartingGap<1.25) return "already close at anchor";
+        var a=Observations[p];var b=Observations[p+1];
+        if(a.FirstTouchField>0 && b.FirstTouchField>0) return "both touched";
+        if(a.FirstTouchField==0 && b.FirstTouchField==0)
+            return a.FirstMissingField!=0 || b.FirstMissingField!=0 ? "lost before touch" : "neither touched";
+        var other=a.FirstTouchField>0 ? b : a;
+        if(other.FirstMissingField!=0) return "lost bypass";
+        return other.MinimumGap>=1.25 ? "touch and clearance" : "near bypass";
+    }
 }
 
 public static partial class ObjectAttribution
@@ -121,12 +141,17 @@ public static partial class ObjectAttribution
     {
         AttributionResult? test=null;
         ContactObservation[] observations=[];
-        double? narrow=null,wide=null;
+        double? narrow=null,wide=null,startingGap=null;
+        ApproachStart? approach=null;
         AttributionResult Finish(string reason,ObjectCause? cause=null)=>baseline with
         {
             Cause=cause,Reason=cause!=null ? "supported by targeted experiment" : baseline.Reason,
             ExperimentResult=new(reason,test?.PrimaryEvidence,test?.RepeatEvidence,
-                test?.Original??[],test?.Reordered??[]) {Observations=observations,NarrowGain=narrow,WideGain=wide}
+                test?.Original??[],test?.Reordered??[])
+            {
+                Observations=observations,NarrowGain=narrow,WideGain=wide,StartingGap=startingGap,
+                Approach=approach,Retry=cause==null ? RetryMotion(baseline,run,observations) : null
+            }
         };
         // Re-evaluate the hypothesis against the original evidence. Re-tracking
         // must never silently attach a saved intervention to another pair.
@@ -150,10 +175,19 @@ public static partial class ObjectAttribution
         var first=anchors.FirstOrDefault(b=>b.Root.Id==run.FirstId);
         var second=anchors.FirstOrDefault(b=>b.Root.Id==run.SecondId);
         if(first!=null && second!=null)
+        {
+            startingGap=Gap(first.Members,second.Members);
+            if(startingGap<1.25)
+            {
+                (first,second,approach)=EarlierAnchor(trial,run,first,second);
+                startingGap=Gap(first.Members,second.Members);
+            }
             observations=run.Paths.Select(path=>ObserveContact(path,trial.Times,
                 baseline.PrimaryEvidence!.OnsetField,first,second)).ToArray();
+        }
         else
             observations=ObserveArrivals(trial,run,anchors,limit,baseline.PrimaryEvidence!.OnsetField);
+        if(baseline.Animated(run.FirstId,run.SecondId)) return Finish("component animation");
         if(test.Cause is not {} cause) return Finish(test.Reason);
         if(baseline.Exposure?.Supported!=true) return Finish("unsupported original effect");
         bool Includes(bool target,int id)=>(target ? cause.Target : cause.Responder).Id==id ||
@@ -204,9 +238,14 @@ public static partial class ObjectAttribution
         if(result.Cause!=null || result.PrimaryEvidence==null) return null;
         var repeat=result.RepeatEvidence?.Hypotheses??[];
         return result.PrimaryEvidence.Hypotheses
-            .Where(c=>c.ContactField>=5)
+            .Where(c=>c.ContactField>=5 && !result.Animated(c.FirstId,c.SecondId))
             .OrderByDescending(c=>repeat.Any(d=>c.FirstId==d.FirstId && c.SecondId==d.SecondId &&
                 c.LeftContact==d.LeftContact))
+            // Among equally replicated hypotheses, test measured relative
+            // travel first. It cannot supply a missing contact or bypass.
+            .ThenByDescending(c=>result.Motions.Any(m=>m.Relation==ContactRelation.SeparateMotion &&
+                m.Matches(c.FirstId,c.SecondId)))
+            .ThenBy(c=>c.Reason=="different release")
             .ThenBy(c=>c.ContactField).ThenBy(c=>c.FirstId).ThenBy(c=>c.SecondId).FirstOrDefault();
     }
 
@@ -214,6 +253,28 @@ public static partial class ObjectAttribution
     // the predicted encounter. Use a second intervention window for replication.
     static InputSegment[][] Windows(PlaceEffect effect,UnresolvedContact focus,int horizon)
     {
+        // For exploratory contacts begin the contrast immediately. A
+        // short swap ending at impact can be invisible to buffered input.
+        // Compensate later while keeping both arms equally exposed.
+        if(focus.Reason is "unobserved alternative" or "different release" or "different proximity")
+        {
+            int width=Math.Min(Math.Min(InputMacro.MaxDuration,(horizon-1)/2),
+                Math.Max(effect.First.Fields,focus.ContactField));
+            InputSegment[] Pulse(int fields,bool reverse)
+            {
+                List<InputSegment> segments=[
+                    (reverse ? effect.Second : effect.First) with {Fields=fields},
+                    (reverse ? effect.First : effect.Second) with {Fields=fields}];
+                // Do not replay an existing short or long ordering verbatim.
+                int pause=fields==effect.First.Fields || 2*fields==effect.First.Fields ? 1 : 0;
+                if(pause!=0) segments.Insert(1,new([],pause,0,0));
+                for(int left=horizon-2*fields-pause;left>0;left-=InputMacro.MaxDuration)
+                    segments.Add(new([],Math.Min(left,InputMacro.MaxDuration),0,0));
+                return segments.ToArray();
+            }
+            int shortPulse=Math.Max(1,width*2/3);
+            return [Pulse(shortPulse,false),Pulse(shortPulse,true),Pulse(width,false),Pulse(width,true)];
+        }
         int end=focus.ContactField;
         var lead=focus.LeftContact ? effect.First : effect.Second;
         var other=focus.LeftContact ? effect.Second : effect.First;

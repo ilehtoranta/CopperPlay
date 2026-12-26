@@ -67,6 +67,8 @@ public sealed record PlaceEffect(string Section,string Source,byte[][] History,d
 {
     public ObjectCause? Cause {get;init;}
     public ExposureEvidence? Exposure {get;init;}
+    public BypassTiming? Bypass {get;init;}
+    public ResponseTiming? Timing {get;init;}
 }
 
 public sealed partial class EncounterMemory
@@ -81,8 +83,21 @@ public sealed partial class EncounterMemory
         Math.Abs(e.MeanGain) is >=.025 and <=1 &&
         (e.Exposure==null || e.Exposure.Valid(e.First.Fields) &&
             (!e.Exposure.Supported || Math.Sign(e.Exposure.HoldGain)==Math.Sign(e.MeanGain))) &&
+        (e.Timing==null || e.Timing.Valid(e.First.Fields)) &&
+        (e.Bypass==null || e.Bypass.ContactPath is 0 or 1 && e.Bypass.OnsetField>0 &&
+            e.Bypass.OnsetField<EncounterProbe.Deadlines(e.First.Fields)[^1] &&
+            e.Bypass.Schedule>=0 && e.Bypass.Schedule<ObjectAttribution.AvoidancePlans(e.First,
+                e.Bypass.OnsetField,EncounterProbe.Deadlines(e.First.Fields)[^1]).Count()) &&
         (e.Cause==null || ObjectAttribution.Valid(e.Cause,EncounterProbe.Deadlines(e.First.Fields)[^1])) &&
         e.Immediate is >=-1 and <=1 && e.Recovery is >=-1 and <=1;
+
+    static bool SameTrial(PlaceEffect old,PlaceEffect e)=>old.First.Fields==e.First.Fields &&
+        DemonstrationPolicy.Same(old.First,e.First) && DemonstrationPolicy.Same(old.Second,e.Second) &&
+        Math.Sign(old.MeanGain)==Math.Sign(e.MeanGain) && old.Entry==e.Entry && old.Trend==e.Trend &&
+        old.History.Zip(e.History,(a,b)=>a.SequenceEqual(b)).All(same=>same);
+
+    internal BypassTiming? PreferredBypass(PlaceEffect e)=>Places.FirstOrDefault(p=>
+        p.Section==e.Section && p.Source==e.Source && SameTrial(p,e))?.Bypass;
 
     public bool LearnPlace(PlaceEffect e)
     {
@@ -95,11 +110,32 @@ public sealed partial class EncounterMemory
             var old=Places[prior];
             bool addCause=old.Cause==null && e.Cause!=null;
             bool addTiming=old.Exposure==null && e.Exposure!=null;
-            if(!(addCause || addTiming) || old.First.Fields!=e.First.Fields ||
-                !DemonstrationPolicy.Same(old.First,e.First) || !DemonstrationPolicy.Same(old.Second,e.Second) ||
-                Math.Sign(old.MeanGain)!=Math.Sign(e.MeanGain) || old.Entry!=e.Entry || old.Trend!=e.Trend ||
-                !old.History.Zip(e.History,(a,b)=>a.SequenceEqual(b)).All(same=>same)) return false;
-            Places[prior]=old with {Cause=old.Cause??e.Cause,Exposure=old.Exposure??e.Exposure};
+            bool addBypass=e.Bypass!=null && (old.Bypass==null || !old.Bypass.FullRecovery && e.Bypass.FullRecovery);
+            // A more detailed retest must match the complete prior response.
+            bool fuller=e.Timing?.Response is {Mechanism.Search:not null} measured &&
+                old.Timing?.Response?.Mechanism is {Verified:false,ObjectId:null,Hypothesis:"object collision"} priorStudy &&
+                (priorStudy.Search==null || measured.Mechanism.Passage is {Timing:not null} passage &&
+                    priorStudy==(measured.Mechanism with {Passage=passage with {Timing=null}})) &&
+                old.Timing==(e.Timing with {Response=measured with {Mechanism=priorStudy}});
+            var previousAudio=old.Timing?.Response?.Audio;
+            var previousSource=old.Timing?.Response?.AudioSource;
+            var previousState=old.Timing?.Response?.State;
+            bool addAudio=e.Timing?.Response is {Audio:{} audio} withSound &&
+                (previousAudio==null || audio.Texture!=null && previousAudio==(audio with {Texture=null}) ||
+                    previousAudio==audio && previousSource==null && withSound.AudioSource!=null) &&
+                (previousSource==null || previousSource==withSound.AudioSource) &&
+                (previousState==null || previousState==withSound.State) &&
+                old.Timing==(e.Timing with {Response=withSound with
+                    {Audio=previousAudio,AudioSource=previousSource,State=previousState}});
+            bool addState=e.Timing?.Response is {State:not null} withState &&
+                old.Timing==(e.Timing with {Response=withState with {State=null}});
+            bool addStudy=addState || addAudio || fuller || e.Timing!=null && (old.Timing==null ||
+                e.Timing.Response!=null && (old.Timing==(e.Timing with {Response=null}) ||
+                    e.Timing.Response.Mechanism!=null && old.Timing==(e.Timing with
+                    {Response=e.Timing.Response with {Mechanism=null}})));
+            if(!(addCause || addTiming || addBypass || addStudy) || !SameTrial(old,e)) return false;
+            Places[prior]=old with {Cause=old.Cause??e.Cause,Exposure=old.Exposure??e.Exposure,
+                Bypass=addBypass ? e.Bypass : old.Bypass,Timing=addStudy ? e.Timing : old.Timing};
             return true;
         }
         Places.Add(e);

@@ -15,7 +15,7 @@ public static partial class ObjectAttribution
     }
 
     static bool JointAnimation(AttributionTracks tracks,int[] times,ObjectTrack body,
-        ObjectTrack part,int firstContact,int secondContact)
+        ObjectTrack part,int firstContact,int secondContact,bool timingVerified)
     {
         if(!Nested(body,part)) return false;
         int start=tracks.Bindings.Where(b=>b.Track.Id==body.Id || b.Track.Id==part.Id).Max(b=>b.Start);
@@ -48,13 +48,14 @@ public static partial class ObjectAttribution
             }
         }
         // Identical prefixes replayed twice are not independent support.
-        return first.Any(a=>second.Any(b=>a!=b));
+        return timingVerified || first.Any(a=>second.Any(b=>a!=b));
     }
 
     static int[] Members(IEnumerable<Contact> contacts,bool targets)=>contacts
         .Select(c=>targets ? c.Target.Id : c.Responder.Id).Distinct().Order().ToArray();
 
-    static bool Consolidate(List<Contact> first,List<Contact> second,AttributionTracks tracks,int[] times)
+    static bool Consolidate(List<Contact> first,List<Contact> second,AttributionTracks tracks,int[] times,
+        ContactStructure? primary,ContactStructure? repeat)
     {
         if(first.Count<2 || second.Count!=first.Count) return false;
         static bool Simultaneous(List<Contact> hits)=>hits.All(c=>c.Time==hits[0].Time && c.Gain==hits[0].Gain);
@@ -68,8 +69,15 @@ public static partial class ObjectAttribution
         ObjectTrack Member(Contact c)=>groupTargets ? c.Target : c.Responder;
         var components=first.Select(Member).OrderByDescending(o=>(long)o.Width*o.Height).ToArray();
         var body=components[0];
+        bool Linked(ContactStructure? evidence)=>evidence is {Relation:ContactRelation.SharedObject} &&
+            evidence.OnTarget==groupTargets && evidence.RootId==body.Id && evidence.PartId==components[1].Id;
+        bool replicated=Linked(primary) && Linked(repeat) &&
+            !primary!.ChangeFields.SequenceEqual(repeat!.ChangeFields);
         if(components.Sum(c=>(long)c.Area)>(long)body.Width*body.Height ||
-           components.Skip(1).Any(c=>!JointAnimation(tracks,times,body,c,first[0].Time,second[0].Time)))
+           primary?.Relation==ContactRelation.SeparateMotion || repeat?.Relation==ContactRelation.SeparateMotion ||
+           components.Skip(1).Any(c=>!JointAnimation(tracks,times,body,c,
+               replicated ? first[0].Onset : first[0].Time,
+               replicated ? second[0].Onset : second[0].Time,replicated)))
             return false;
         // Put the enclosing track first and retain every raw candidate for audit.
         foreach(var list in new[]{first,second})

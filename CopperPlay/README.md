@@ -150,6 +150,63 @@ arrivals. It retains slower and apparently neutral alternatives. Matching
 pictures can hide different deadlines or resources. Nodes are identified
 by exact history and are never merged by picture alone.
 
+### Remembering successful and failed routes
+
+The ordinary two-argument `ColdSearch<T>` constructor starts without lessons.
+For assisted search, reopen a `LessonLibrary` using the host's game and control
+configuration fingerprint. A `LessonContext` also requires the exact opening
+snapshot fingerprint and objective. Include prerequisite history, held controls
+and hidden simulator state in the opening identity. A screenshot is insufficient.
+
+```csharp
+// The host supplies saved bytes (null on first use), fingerprints and observations.
+var lessons = saved is null ? new LessonLibrary(scope) : LessonLibrary.Open(saved, scope);
+var context = new LessonContext(scope, originId, objective);
+var tree = EpisodeSearch<InputSegment>.Start(observation);
+var plan = new ColdSearch<InputSegment>(tree, new(openingPicture), lessons,
+    context, SequenceSpec.Key);
+
+// Use Next, tree.Observe and plan.Record as usual. Then check a terminal branch.
+var proof = new LessonProof(sourceId, check, Limit: limitation, Next: nextTest, Cue: cue);
+if (plan.VerifyAndLearn(id, proof, replayApplied, confirmOutcome))
+    SaveAtomically(lessons.Encode()); // host callback
+
+var history = lessons.Find(context);
+```
+
+For other input types, supply a stable, nonempty key for every actual input.
+Include the device, held controls, duration, pointer motion and any other
+execution parameters. Version the game scope if input semantics change.
+Use `GameMemoryScope.Fingerprint` for the scope and origin.
+
+- `replayApplied` starts a fresh simulator at the exact origin, executes the
+  supplied `T[]` continuously and yields a `ColdStep<T>` per input with the
+  **applied** input and resulting picture digest. Build it from the execution
+  trace. Echoing the requested inputs hides dropped controls and timing errors.
+- `confirmOutcome` independently checks the recorded goal or explicit failure
+  on that replay. It runs only after every input and picture matches. Decline
+  uncertain evidence. Cancellation, budget exhaustion and suspected stalls
+  alone cannot teach a failure. Verify each eligible failure separately.
+- Give each verification a stable source ID unique within the game, such as a
+  recording ID plus node number. Keep the native recording with the host.
+  Lessons store decision labels, input and observation fingerprints, elapsed
+  fields and the proof, with optional cue, limitation and next test.
+- `VerifyAndLearn` returns true for newly stored evidence. It does not publish
+  a result or authorize a live action. New evidence is visible to the next
+  search. Reopening the library restores the history, including counterexamples.
+
+Recall only reorders legal choices. A matching success favors the next step
+while the prior inputs, pictures, timing and conditions still agree. A confirmed
+failure defers its final decision at that exact prefix until alternatives run out.
+Shared setup actions stay available. Conflicting verdicts give no preference,
+and repetition cannot multiply a vote. Search limits and fresh goal checks apply.
+
+The library keeps up to 128 successes and 128 failures separately, with up to
+512 decisions per route and a 4 MiB archive limit. Oldest entries in the same
+category expire first. Save the returned bytes atomically and serialize writes
+in the host. `Open` rejects a damaged archive, different game or unknown version
+with `InvalidDataException`. Keep the prior file for recovery.
+
 ### Learning spatial outcomes
 
 When surveying a position, attach optional `Routes` using

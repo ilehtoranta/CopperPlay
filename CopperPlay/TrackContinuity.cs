@@ -3,7 +3,7 @@ namespace CopperPlay;
 // Dense comparisons keep their original foreground IDs. Only continue a
 // measured identity from the previous observation. A missing position
 // cannot seed another match, and a fragment cannot create a new identity.
-public static class TrackContinuity
+public static partial class TrackContinuity
 {
     static bool Same(ObjectTrack a,ObjectTrack b)=>a.Color==b.Color && a.X==b.X && a.Y==b.Y &&
         a.Width==b.Width && a.Height==b.Height && a.Area==b.Area;
@@ -54,6 +54,8 @@ public static class TrackContinuity
     {
         if(path.Length!=detections.Count || times.Length!=path.Length ||
            times.Where((t,i)=>t<1 || i>0 && t<=times[i-1]).Any()) throw new ArgumentException();
+        for(int i=0;i<path.Length;i++)
+            path[i]=path[i] with {ClearanceDetections=detections[i]};
         var original=path.Select(s=>s.Additional.Length).ToArray();
         for(int i=1;i<path.Length;i++)
         {
@@ -147,5 +149,8 @@ public static class TrackContinuity
             }
             path[i]=frame with {Additional=frame.Additional.Where((o,j)=>j<original[i] || Confirmed(o)).ToArray()};
         }
+        ContinueMotion(path,detections,times);
+        ResolveOcclusions(path,detections,times,original);
+        RecoverMoving(path,detections,times,original);
     }
 }

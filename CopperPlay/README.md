@@ -428,6 +428,11 @@ execution, cost accounting and replay.
   expected from the current steering input after release. Supply momentum
   in position units per field. A positive result requests motion towards
   larger coordinates. The deadband includes both boundaries.
+* `BendProfile.Ahead` projects distance at the current pace and looks up a
+  previous attempt's signed curvature. A strict majority of the observations
+  for a unit of distance must agree. Keep each profile within one course
+  and freeze it for the duration of a retry so every trial has the same
+  information. The build flag is `CopperPlaySupportsBendProfile`.
 * `StepController.Next` maintains a momentary command until the observed
   level changes or the hold times out. Both events force a release before
   retrying. Use separate instances per actuator. Call `Fork()` alongside

@@ -110,7 +110,7 @@ public sealed partial class PhysicalResponseProbe
     {
         if(surround.Anchor==null) return;
         view??=new([],origin,origin.Max(o=>o.Id)+1);
-        view=view.ObserveWithDetections(pixels,width,detections.Add);
+        view=view.ObserveComponents(pixels,width,detections.Add);
         observations.Add(view.Objects);
     }
 

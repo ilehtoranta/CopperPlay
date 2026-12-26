@@ -43,9 +43,13 @@ public sealed record DetectionReplay(VisualMemory View,int Interval,ObjectTrack[
                     parts.Count(o=>o.Detached)>16 || parts.Count(o=>o.RecoveryOnly && !o.Detached)>48 ||
                     parts.Any(o=>o.Detached && !o.RecoveryOnly) ||
                     parts.Skip(ordinary).Any(o=>!o.RecoveryOnly) || parts.Any(o=>o.Id!=0 || o.Missing!=0 ||
-                    o.Samples!=1 || o.Width<=0 || o.Height<=0 || o.Area<=0))
+                    o.Samples!=1 || o.Width<=0 || o.Height<=0 || o.Area<=0 ||
+                    o.Regions is {} regions && (o.RecoveryOnly || regions.Length>64 ||
+                        regions.DistinctBy(r=>r.Color).Count()!=regions.Length ||
+                        regions.Any(r=>r.Color==o.Color || r.Distance is <1 or >RegionDistance.Radius ||
+                            r.Edges<0 || r.Edges>4L*o.Area || r.Edges>0 && r.Distance!=1))))
                     throw new InvalidDataException("Invalid detection.");
-                view=view.AtInterval(previous,duration).AssociateFrame([],frames[i].ToList(),default);
+                view=view.AtInterval(previous,duration).AssociateFrame([],parts.Select(o=>o.WithoutRegions()).ToList(),default);
                 previous=duration;
                 elapsed=trial.Times[i];
                 samples[i]=source[i] with {Objects=view.Objects,Additional=view.MeasuredReserve(),Groups=view.Groups};

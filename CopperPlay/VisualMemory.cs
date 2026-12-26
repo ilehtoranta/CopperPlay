@@ -11,6 +11,10 @@ public sealed record ObjectTrack(int Id,int Color,int X,int Y,int Width,int Heig
     public int? FirstColor {get;init;}
     public int? PreviousColor {get;init;}
     public ushort Shape {get;init;}
+    // Dense raw measurements only. Never part of an assigned identity.
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public RegionDistance[]? Regions {get;init;}
+    internal ObjectTrack WithoutRegions()=>Regions==null ? this : this with {Regions=null};
     // Segments outside the normal size range are only evidence for an
     // established identity in a dense comparison. Never seed a new track.
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
@@ -113,10 +117,13 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
         CameraMotion camera=default)=>ObserveCore(image,width,numbers,camera,null);
 
     public VisualMemory ObserveWithDetections(int[] image,int width,Action<ObjectTrack[]> capture)=>
+        ObserveCore(image,width,null,default,capture,true);
+
+    internal VisualMemory ObserveComponents(int[] image,int width,Action<ObjectTrack[]> capture)=>
         ObserveCore(image,width,null,default,capture);
 
     private VisualMemory ObserveCore(int[] image,int width,IEnumerable<Indicator>? numbers,
-        CameraMotion camera,Action<ObjectTrack[]>? capture)
+        CameraMotion camera,Action<ObjectTrack[]>? capture,bool regions=false)
     {
         if(width<=0 || image.Length==0 || image.Length%width!=0) throw new ArgumentException();
         int height=image.Length/width;
@@ -135,7 +142,18 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
             fields.Add(hit with {Samples=old.Samples+1,Changes=old.Changes+(old.Value!=hit.Value?1:0)});
         }
         fields.AddRange(readings);
-        var candidates=Components(image,width,height,fields,capture==null ? 64 : 192);
+        Dictionary<ObjectTrack,int>? seeds=regions ? [] : null;
+        var candidates=Components(image,width,height,fields,capture==null ? 64 : 192,seeds);
+        if(seeds!=null)
+        {
+            var starts=candidates.TakeWhile(o=>!o.RecoveryOnly).Take(64).Select(o=>seeds[o]).ToArray();
+            var save=capture!;
+            capture=raw=>
+            {
+                RegionDistance.Measure(image,width,starts,raw);
+                save(raw);
+            };
+        }
         for(int i=0;i<candidates.Count;i++) candidates[i]=WithShape(candidates[i],image,width);
         return AssociateFrame(fields,candidates,camera,image,width,capture);
     }
@@ -379,7 +397,8 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
         (a.Kind=="number" ? Math.Min(Math.Abs((long)a.X-b.X),Math.Abs((long)a.X+a.Width-b.X-b.Width))<=2 :
         a.X==b.X && a.Width==b.Width);
 
-    private List<ObjectTrack> Components(int[] image,int w,int h,List<Indicator> fields,int limit)
+    private List<ObjectTrack> Components(int[] image,int w,int h,List<Indicator> fields,int limit,
+        Dictionary<ObjectTrack,int>? seeds)
     {
         var seen=new bool[image.Length];
         var queue=new Queue<int>();
@@ -406,8 +425,9 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
             bool detail=count<12 || r-l<2 || b-t<2 || r-l>w/3 || b-t>h/3;
             if(detail && (details==null || count<8 || r-l>w/2 || b-t>h/2)) continue;
             if(fields.Any(f=>l<f.X+f.Width && r>=f.X && t<f.Y+f.Height && b>=f.Y)) continue;
-            (detail ? details! : parts).Add(new(0,color,(l+r)/2,(t+b)/2,r-l+1,b-t+1,count)
-                {RecoveryOnly=detail});
+            var part=new ObjectTrack(0,color,(l+r)/2,(t+b)/2,r-l+1,b-t+1,count){RecoveryOnly=detail};
+            (detail ? details! : parts).Add(part);
+            if(!detail && seeds!=null && !seeds.TryAdd(part,i)) seeds[part]=-1;
         }
         var selected=parts.OrderByDescending(p=>p.Area).Take(limit).ToList();
         if(details!=null)

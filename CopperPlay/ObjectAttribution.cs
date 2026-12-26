@@ -62,6 +62,7 @@ public sealed record AttributionResult(ObjectCause? Cause,string Reason)
     internal bool Animated(int a,int b)=>Motions.Any(m=>m.Relation==ContactRelation.SharedObject && m.Matches(a,b));
     public BypassEvidence? Bypass {get;init;}
     public VerifiedAvoidance? Avoidance {get;init;}
+    public RegionAvoidance[] RegionAvoidances {get;init;}=[];
     public ContactExperimentResult? ExperimentResult {get;init;}
     public ExposureEvidence? Exposure {get;init;}
     public int LateTracks {get;init;}
@@ -619,6 +620,7 @@ public static partial class ObjectAttribution
         static ContactCandidate Candidate(Contact c)=>new(c.Target.Id,c.Responder.Id,c.Time,c.Onset,c.Gain);
         AttributionResult Result(ObjectCause? cause,string decision)=>new(cause,decision)
         {
+            RegionAvoidances=targeted ? [] : RegionChecks(trial,effect,start,bodies),
             Motions=motions,Exposure=exposure,
             AnchorField=start==0 ? 0 : trial.Times[start-1],
             LateTracks=tracks.LateCount,

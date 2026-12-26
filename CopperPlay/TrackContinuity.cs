@@ -56,6 +56,8 @@ public static partial class TrackContinuity
            times.Where((t,i)=>t<1 || i>0 && t<=times[i-1]).Any()) throw new ArgumentException();
         for(int i=0;i<path.Length;i++)
             path[i]=path[i] with {ClearanceDetections=detections[i]};
+        if(detections.Any(frame=>frame.Any(o=>o.Regions!=null)))
+            detections=detections.Select(frame=>frame.Select(o=>o.WithoutRegions()).ToArray()).ToArray();
         var original=path.Select(s=>s.Additional.Length).ToArray();
         for(int i=1;i<path.Length;i++)
         {

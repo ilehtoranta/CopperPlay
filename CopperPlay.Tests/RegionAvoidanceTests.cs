@@ -88,6 +88,28 @@ public sealed class RegionAvoidanceTests
     }
 
     [Fact]
+    public void EarlierLossCannotBeBlamedOnALaterTouch()
+    {
+        var (trial,capture)=Example("clear");
+        var replay=capture.Reobserve(trial);
+        for(int i=0;i<replay.Times.Length;i++)
+            if(replay.Times[i]>=12) replay.Paths[0][i]=replay.Paths[0][i] with {Pace=.3};
+        int arm=0;
+        var studies=ObjectAttribution.StudyPenalties(replay,Place,(_,times)=>
+        {
+            bool hit=arm++==0;
+            return new(times.Select(t=>(double?)(hit && t>=12 ? .3 : .5)).ToArray());
+        });
+        var result=Assert.Single(studies,s=>s.RegionColor==2);
+        Assert.Equal(PenaltyVerdict.EarlierDifference,result.Verdict);
+        Assert.Equal(12,result.First.FirstDifference);
+        Assert.Equal(18,result.First.ContactField);
+        Assert.True(result.First.Complete);
+        Assert.Equal(0,result.First.NewLossField);
+        Assert.Equal(0,result.Second.NewLossField);
+    }
+
+    [Fact]
     public void RejectsContradictoryOrDuplicateRegionEvidence()
     {
         var (trial,capture)=Example("clear");

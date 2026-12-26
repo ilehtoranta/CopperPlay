@@ -477,6 +477,46 @@ before the touch. A result cannot establish an object pair, a physical
 collision, a gameplay benefit or the cause of the response. It does not
 change control selection or learned effects.
 
+### Testing for a penalty after contact
+
+ObjectAttribution.Assess includes Penalties for a visible region, a pair
+with a verified reordered avoidance, or an isolated pair attributed in
+the initial two comparisons. A targeted follow-up uses different paths
+and cannot be assigned to the original controls.
+
+Each LossWindow compares one contact path with a clear path. FirstDifference
+marks the first material gap in either direction. A gap at or before the
+touch cannot demonstrate a later penalty. NewLossField measures a separate
+decline after the touch. The contact path must lose at least 0.025 of the
+normalized range and fall that much more than the alternative, relative
+to the gap at contact. Both conditions must persist for at least four
+fields through the end of the observation window. AdditionalLoss reports
+the smallest sustained excess loss, capped by the absolute decline. Zero
+means the test found no such sustained loss. Check Complete and ThroughField
+before interpreting that result. A sampled screen alone cannot verify a
+gameplay penalty.
+
+In private practice, StudyPenalties requests four rollouts from the same
+source if a comparison qualifies. The host must restore the fork for each
+call, apply the supplied plan and return one PenaltyTrace reading per
+requested field. The study extends neutral time if necessary to observe
+twelve fields after contact. It checks every original gauge sample and
+requires identical readings while inputs match. Invalid observations
+raise InvalidDataException. The extra readings measure outcomes only.
+They cannot extend an interval of verified visual clearance.
+
+An observer may supply an independently established objective name and
+normalized progress series in Outcome, oriented so higher is better.
+Leave both absent when the meaning or direction is unknown. A rescaled
+copy of the gauge is ineligible. ReplicatedPaceLoss requires an isolated
+pair, two differently timed touches during release, continuous clearance
+on the alternatives through the outcome windows, and losses whose onset
+shifts with contact to within one field. SupportedPenalty also requires
+that timing test on the independent objective. Two avoidance paths sharing
+one contact can reject an explanation but cannot replicate it. These
+results are local to the comparison. They never assign a reward to a
+colour, alter the controller, or prove an internal collision mechanism.
+
 ### Refining a supported timing effect
 
 For a supported timing effect with no isolated candidate, the planner

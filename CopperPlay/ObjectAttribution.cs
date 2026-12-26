@@ -63,6 +63,7 @@ public sealed record AttributionResult(ObjectCause? Cause,string Reason)
     public BypassEvidence? Bypass {get;init;}
     public VerifiedAvoidance? Avoidance {get;init;}
     public RegionAvoidance[] RegionAvoidances {get;init;}=[];
+    public ContactPenalty[] Penalties {get;init;}=[];
     public ContactExperimentResult? ExperimentResult {get;init;}
     public ExposureEvidence? Exposure {get;init;}
     public int LateTracks {get;init;}
@@ -587,7 +588,8 @@ public static partial class ObjectAttribution
         if(trial.FollowUp is {} follow && result.Cause==null)
             result=EvaluateExperiment(trial,effect,result,follow);
         if(trial.Bypasses.Length!=0) result=result with {Bypass=VerifyBypasses(trial,effect,result)};
-        return ConfirmAvoidance(trial,effect,result) is {} avoidance ? result with {Avoidance=avoidance} : result;
+        if(ConfirmAvoidance(trial,effect,result) is {} avoidance) result=result with {Avoidance=avoidance};
+        return result with {Penalties=ScreenPenalties(trial,effect,result)};
     }
 
     static AttributionResult Evaluate(AttributionTrial trial,PlaceEffect effect,bool targeted)

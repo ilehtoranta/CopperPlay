@@ -2,17 +2,20 @@ using System.Text.Json;
 
 namespace CopperPlay;
 
-public sealed record SkillAdvice(InputSegment[]? Suggestion,int? DangerLead,int? RestartIndex,bool Exact);
+public sealed record SkillAdvice(InputSegment[]? Suggestion,int? DangerLead,int? RestartIndex,bool Exact)
+{
+    public int ContrastSupport { get; init; }
+}
 public sealed record PracticedDecision(SkillAdvice Advice,HorizonPlan? Plan);
 
 /// <summary>Single-writer memory for one edition, control layout, objective and practice origin.
 /// Similarity can suggest a probe. No stored action is authorized for playback.</summary>
-public sealed class PracticeJournal
+public sealed partial class PracticeJournal
 {
     const int SkillLimit=128, LossLimit=64, MaxBytes=8*1024*1024;
     sealed record Lesson(string Start,string End,byte[][] Context,InputSegment[] Move);
     sealed record Archive(int Version,string Scope,string Objective,PracticePoint Origin,
-        int Step,int Margin,Lesson[] Skills,PracticePoint[][] Losses);
+        int Step,int Margin,Lesson[] Skills,PracticePoint[][] Losses,Match[]? Pairs=null);
 
     readonly string scope,objective;
     readonly PracticePoint origin;
@@ -101,7 +104,9 @@ public sealed class PracticeJournal
             throw new ArgumentException("Wrong practice origin or current state.");
         int? lead=danger.EstimateLead(scope,path);
         int? restart=lead.HasValue ? danger.RestartIndex(scope,path) : null;
-        bool Allowed(Lesson x)=>x.Move.Sum(p=>p.Fields)==duration && x.Move.All(p=>
+        var contrast=Contrast(start,views,duration,legal,lead,restart,out var disputed);
+        if(contrast!=null) return contrast;
+        bool Allowed(Lesson x)=>!disputed(x.Move) && x.Move.Sum(p=>p.Fields)==duration && x.Move.All(p=>
             p.Held.Length==0 || legal.Any(c=>c.Order(StringComparer.Ordinal).SequenceEqual(p.Held.Order(StringComparer.Ordinal))));
         var exact=skills.LastOrDefault(x=>x.Start==start.State && Allowed(x));
         if(exact!=null) return new(TransitionPlans.Copy(exact.Move),lead,restart,true);
@@ -130,8 +135,8 @@ public sealed class PracticeJournal
 
     public void Save(string file)
     {
-        var data=JsonSerializer.SerializeToUtf8Bytes(new Archive(1,scope,objective,origin,step,margin,
-            skills.ToArray(),losses.ToArray()));
+        var data=JsonSerializer.SerializeToUtf8Bytes(new Archive(2,scope,objective,origin,step,margin,
+            skills.ToArray(),losses.ToArray(),pairs.ToArray()));
         if(data.Length>MaxBytes) throw new InvalidDataException("Practice file too large.");
         string target=Path.GetFullPath(file), temp=target+"."+Guid.NewGuid().ToString("N")+".tmp";
         var created=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None);
@@ -159,7 +164,10 @@ public sealed class PracticeJournal
         Archive? a;
         try { a=JsonSerializer.Deserialize<Archive>(data); }
         catch(JsonException error) { throw new InvalidDataException("Unreadable practice file.",error); }
-        if(a==null || a.Version!=1 || a.Scope!=scope || a.Objective!=objective || a.Origin!=origin ||
+        if(a==null || a.Version is not (1 or 2) || a.Scope!=scope || a.Objective!=objective || a.Origin!=origin ||
+            (a.Version==1 ? a.Pairs!=null : a.Pairs is not {Length:<=PairLimit} ||
+                a.Pairs.Any(x=>!ValidMatch(x)) ||
+                a.Pairs.Where((x,i)=>a.Pairs.Take(i).Any(y=>Duplicate(x,y))).Any()) ||
             a.Step!=step || a.Margin!=margin || a.Skills is not {Length:<=SkillLimit} ||
             a.Losses is not {Length:<=LossLimit} ||
             a.Skills.Any(x=>x==null || !GameMemoryScope.Valid(x.Start) || !GameMemoryScope.Valid(x.End) ||
@@ -167,6 +175,7 @@ public sealed class PracticeJournal
             a.Losses.Any(p=>!ValidPath(p) || p.Length<2) ||
             a.Losses.DistinctBy(p=>p[^1].Anchor).Count()!=a.Losses.Length)
             throw new InvalidDataException("Invalid or incompatible practice file.");
+        pairs.Clear(); pairs.AddRange(a.Pairs??[]);
         skills.Clear(); skills.AddRange(a.Skills);
         losses.Clear(); losses.AddRange(a.Losses);
         Rebuild();

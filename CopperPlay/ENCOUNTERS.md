@@ -1389,3 +1389,30 @@ decision. The advisory restart index refers to the current verified path.
 Never substitute a historical state on visual similarity. A loss in the
 exposure window withdraws an affected hint, without banning the action.
 These observations do not establish causality or guarantee future safety.
+
+### Comparing survival and loss
+
+Use `PracticeJournal.Compare` after two verified, isolated simulations from
+the same full checkpoint and revision. Change one timed macro. Run the same
+subsequent controls for the same duration on each resulting state. Supply
+a scope fingerprint of the complete timed suffix, including neutral spans.
+The host must verify the input trace and outcome across the whole interval.
+If a visible loss notification may still be pending, extend both simulations
+or report Unknown. Matching labels or moving pictures alone cannot establish
+a controlled comparison.
+
+Only a safe result paired with a confirmed loss supplies a preference. Repeated
+copies of the same experiment cannot add support. The journal stores up to
+64 pairs. Version 2 reads version 1 archives with no prior comparisons.
+A preference applies at the original state or, with support from at least
+two distinct starting states, as a probe in similar visual contexts.
+A reversal under a different suffix removes the unconditional preference.
+Conflicting alternatives yield no contrast suggestion. ContrastSupport reports
+the supporting comparisons. A preference does not cancel a danger warning
+or override an unsafe result in the current simulation.
+
+To preserve an intermediate success, call Observe with the verified path
+through a healthy confirmation point after the move. Check sustained progress
+and allow the notification margin before labeling the section safe. A later
+loss can then be recorded with the longer path. Exclude ambiguous sections
+near the terminal animation. Keep passive follow-up separate from active play.

@@ -517,6 +517,48 @@ one contact can reject an explanation but cannot replicate it. These
 results are local to the comparison. They never assign a reward to a
 colour, alter the controller, or prove an internal collision mechanism.
 
+### Isolating a loss after release
+
+Assess reports InputLoss when two equal-duration holds differ by one
+control, then one gauge drops after release. The fall must persist for
+at least four fields relative to both the preceding reading and the
+other path. This screen uses the initial holds even if a later visual
+encounter could not be isolated. It describes a practice contrast.
+
+StudyInputLoss investigates that contrast from a private fork. The
+callback restores the same source on each invocation, executes the
+supplied plan and adds one normalized pace reading per field to a new
+InputLossProbe. Stereo samples and an independent normalized objective
+are optional. The observer supplies the objective identity and orients
+progress so higher is better. The probe retains no pixels or PCM.
+
+The study reproduces both releases, crosses both prefixes with the
+shared controls together, individually and with each omitted, then
+tests a single control whose presence consistently prevents the loss.
+It moves a pulse of the original duration one field at a time. Every
+timing has an alternative with the other prefix and the same pulse.
+There must be at least two consecutive successful starts and two failed
+starts, with no reversal. LastSuccessfulStart and FirstFailedStart are
+one-based fields relative to this fork. The tested range ends before
+the initial loss, with at most twelve delays and four shared controls.
+Equivalent schedules share an observation. Mixed effects, a falling
+control path or too little time to test return no study.
+
+AudioOnset is the start of a two-field increase in high-frequency energy
+relative to the preceding five fields. AudioRecognized marks when both
+fields are available. A cue must precede the loss on every failing path
+and be absent on all controls. It can corroborate an interaction without
+establishing its physical cause. SupportedObjective requires a separate
+sustained decline that follows the same intervention pattern. A duplicate
+or rescaled gauge cannot qualify.
+
+Pass the recorded held inputs **after** the initial hold as continuation
+to test what occurred in play. Both prefixes receive that same sequence,
+clipped to the observation horizon. Omitted continuation means untested.
+Continuation.Reproduced is true for the same decline, false for a stable
+comparison and null for ambiguous evidence. Neither a timing boundary nor
+an audio cue authorizes a performance input or modifies policy memory.
+
 ### Refining a supported timing effect
 
 For a supported timing effect with no isolated candidate, the planner

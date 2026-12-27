@@ -20,7 +20,9 @@ public sealed class ImpactStudyTests
     {
         var inputs=plan.SelectMany(p=>Enumerable.Repeat(p.Held,p.Fields)).ToArray();
         Assert.Equal(times.Length,inputs.Length);
-        bool exposed=inputs.Take(6).Any(keys=>keys.Contains("q"));
+        int duration=inputs.Count(keys=>keys.Contains("q"));
+        bool challenge=duration is 5 or 7;
+        bool exposed=inputs.Take(mode=="reversal" && challenge ? 5 : 6).Any(keys=>keys.Contains("q"));
         bool rescued=inputs.Skip(4).Take(5).Any(keys=>keys.Contains("p"));
         bool loss=exposed && !rescued;
         var pixels=new int[Width*80];
@@ -30,6 +32,12 @@ public sealed class ImpactStudyTests
             if(mode=="missing" && t==20) continue;
             Array.Clear(pixels);
             int travel=Math.Min(t*3,loss || mode=="alias" ? 40 : 33);
+            if(mode is "delayed" or "post" or "jitter" or "overlap" or "reversal")
+            {
+                int reveal=mode=="post" ? 20 : mode=="jitter" && challenge ? 17 : 16;
+                travel=Math.Min(t*3,35);
+                if(t>=reveal && loss) travel=mode=="overlap" && challenge ? 36 : 38;
+            }
             for(int y=34;y<46;y++)
             {
                 Array.Fill(pixels,1,y*Width+66,12);
@@ -95,6 +103,79 @@ public sealed class ImpactStudyTests
     {
         Assert.Throws<InvalidDataException>(()=>ObjectAttribution.StudyImpact(Trial(),Place,
             (p,t,o)=>Simulate(p,t,o,mode)));
+    }
+
+    [Fact]
+    public void DelayedGeometryPredictsUnseenDurationsWithoutUsingGaugeChanges()
+    {
+        int calls=0;
+        var study=ObjectAttribution.StudyBoundary(Trial(),Place,(p,t,o)=>
+        {
+            calls++;
+            Simulate(p,t,o,"delayed");
+        })!;
+        Assert.Equal(calls,study.Rollouts);
+        Assert.Equal(3,study.Contrasts.Length);
+        Assert.True(study.VisualCounterexample);
+        Assert.False(study.RepeatedTouchAssociation);
+        var result=Assert.IsType<BoundaryStudy>(study.Boundary);
+        Assert.Equal(24,result.TrainingTrials);
+        Assert.Equal(24,result.ValidationTrials);
+        Assert.Equal(24,result.PulsePredictions);
+        Assert.Equal(0,result.PulseErrors);
+        Assert.Equal(1,result.ObservedPoseLag);
+        var gap=Assert.IsType<GapBoundary>(result.Gap);
+        Assert.Equal(1,gap.DisplayLag);
+        Assert.True(gap.Predict(1,2,16,3));
+        Assert.False(gap.Predict(1,2,16,6));
+        Assert.Null(gap.Predict(1,2,16,5));
+        Assert.Null(gap.Predict(1,2,15,3));
+        Assert.Null(gap.Predict(1,4,16,3));
+        Assert.Null(gap.Predict(3,2,16,3));
+    }
+
+    [Theory]
+    [InlineData("overlap")]
+    [InlineData("post")]
+    [InlineData("jitter")]
+    [InlineData("alias")]
+    [InlineData("competing")]
+    [InlineData("touch")]
+    public void LateOrAmbiguousMotionCannotBecomeSpatialEvidence(string mode)
+    {
+        var result=ObjectAttribution.StudyBoundary(Trial(),Place,
+            (p,t,o)=>Simulate(p,t,o,mode))!.Boundary!;
+        Assert.Null(result.Gap);
+        Assert.NotNull(result.Pulse);
+        Assert.True(result.Pulse.Predict("q",6,6));
+        Assert.False(result.Pulse.Predict("q",6,7));
+        Assert.Null(result.Pulse.Predict("p",6,7));
+        Assert.Null(result.Pulse.Predict("q",9,7));
+        Assert.Null(result.Pulse.Predict("q",6,13));
+    }
+
+    [Fact]
+    public void DisagreementOnReservedStartsInvalidatesTimingModel()
+    {
+        var result=ObjectAttribution.StudyBoundary(Trial(),Place,
+            (p,t,o)=>Simulate(p,t,o,"reversal"))!.Boundary!;
+        Assert.Null(result.Pulse);
+        Assert.Equal(2,result.PulseErrors);
+        Assert.NotNull(result.Gap);
+    }
+
+    [Fact]
+    public void MissingCueSkipsAdditionalForks()
+    {
+        int calls=0;
+        var result=ObjectAttribution.StudyBoundary(Trial(),Place,(p,t,o)=>
+        {
+            calls++;
+            Simulate(p,t,o,"silent");
+        });
+        Assert.Null(result!.Boundary);
+        Assert.Equal(ObjectAttribution.StudyImpact(Trial(),Place,
+            (p,t,o)=>Simulate(p,t,o,"silent"))!.Rollouts,calls);
     }
 
     [Fact]

@@ -596,6 +596,46 @@ These observations cannot establish internal hitboxes or rule out
 terrain, occlusion or other unobserved causes. They do not award
 objective progress or alter the gameplay policy.
 
+### Learning a boundary when the display lags
+
+ObjectAttribution.StudyBoundary uses the same callback as StudyImpact.
+It is a private practice experiment. With an original pulse of n fields
+(n at least three), it fits the original and double durations first.
+It reserves n+1 and 2n−1 for validation, adding at most 24 forks to
+the impact study. The ordinary StudyImpact call adds no forks. A null
+Boundary means the required sweeps or sound evidence were unavailable.
+
+Each sweep must have one transition from sustained losses to clear
+outcomes, with the distinguishing input shifted against a fixed
+background of controls. Only failures may have the sound cue. The
+timing model assumes extending a pulse does not shorten the interval
+of unsafe starts. Pulse.Predict returns true for predicted loss, false
+for clearance and null for uncertainty. Between the two fitted
+durations, the endpoints must agree. Validation counts abstentions
+as ValidationTrials minus PulsePredictions. Any wrong prediction or
+reversal of the duration ordering withholds the timing model.
+
+ObservedPoseLag measures the first split in tracked poses relative to
+sound onset at the adjacent losing and clear starts. Negative means
+motion separated first. This includes input response and rendering.
+It cannot establish the engine's internal display delay.
+
+Gap tests a separate hypothesis about a hidden interaction radius.
+Use the original release cue plus the nonnegative part of that lag
+as a common observation field on every fork, even those without a
+sound. Compare the minimum box gap in capture pixels through that
+field. The same uniquely tracked approach must stay visibly separated
+and the observation must precede every decline. The largest losing
+gap and smallest clear gap must leave a margin of at least two pixels.
+Both reserved durations must reproduce the alignment and classify
+every trial using the original bounds. Ambiguous or late evidence
+withholds Gap independently of Pulse.
+
+Keep the result with its exact source, controls and image geometry.
+Use Gap.Predict only for the same measured approach and time window.
+It is retrospective evidence for a spatial threshold. Input timing
+can predict a loss even when no collision has been established.
+
 ### Refining a supported timing effect
 
 For a supported timing effect with no isolated candidate, the planner

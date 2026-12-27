@@ -25,6 +25,8 @@ public sealed record ImpactContrast(string Control,int Duration,int LosingStart,
 
 public sealed record ImpactStudy(InputLoss Loss,InputLossStudy Timing,ImpactContrast[] Contrasts,int Rollouts)
 {
+    public BoundaryStudy? Boundary {get;init;}
+
     // Two different outcomes despite the same entire visual history.
     // Hidden state, display lag and invisible contact remain possible.
     public bool VisualCounterexample=>Contrasts.Any(c=>c.SameImagesThroughCue);
@@ -75,7 +77,19 @@ public static partial class ObjectAttribution
     // or the other controls. Compare adjacent starts only.
     public static ImpactStudy? StudyImpact(AttributionTrial trial,PlaceEffect effect,
         Action<InputSegment[],int[],ImpactProbe> sample,InputSegment[]? continuation=null,
-        string? objective=null,CancellationToken cancel=default)
+        string? objective=null,CancellationToken cancel=default)=>
+        StudyImpactCore(trial,effect,sample,continuation,objective,cancel,false);
+
+    // Reserve two unseen durations before collecting any evidence. The
+    // ordinary impact study keeps its original rollout budget.
+    public static ImpactStudy? StudyBoundary(AttributionTrial trial,PlaceEffect effect,
+        Action<InputSegment[],int[],ImpactProbe> sample,InputSegment[]? continuation=null,
+        string? objective=null,CancellationToken cancel=default)=>
+        StudyImpactCore(trial,effect,sample,continuation,objective,cancel,true);
+
+    static ImpactStudy? StudyImpactCore(AttributionTrial trial,PlaceEffect effect,
+        Action<InputSegment[],int[],ImpactProbe> sample,InputSegment[]? continuation,
+        string? objective,CancellationToken cancel,bool learn)
     {
         cancel.ThrowIfCancellationRequested();
         if(FindInputLoss(trial,effect) is not {} loss) return null;
@@ -118,7 +132,8 @@ public static partial class ObjectAttribution
         if(timing==null) return null;
         var safe=rows[1].Probe.Readings.Pace.ToArray();
         List<ImpactContrast> comparisons=[];
-        void Sweep(string key,int duration,bool rescue)
+        List<BoundarySweep> sweeps=[];
+        void Sweep(string key,int duration,bool rescue,bool heldOut=false)
         {
             List<(ImpactProbe Probe,int Loss,int? Cue)> arms=[];
             int limit=rescue ? timing.LastTestedStart : last;
@@ -162,6 +177,9 @@ public static partial class ObjectAttribution
             // A cue must be exclusive to failed paths throughout the sweep.
             int? cueField=arms.All(r=>r.Loss==0 ? r.Cue==0 : r.Cue is >0) &&
                 a.Cue>=first+Math.Min(hit,clear) && b.Probe.Readings.CueBefore(a.Loss)==0 ? a.Cue : null;
+            if(learn && !rescue && hit<clear && cueField!=null)
+                sweeps.Add(new(duration,change,arms.ToArray()));
+            if(heldOut) return;
             int image=0,sound=0;
             bool recorded=true;
             for(int i=0;i<end;i++)
@@ -179,6 +197,16 @@ public static partial class ObjectAttribution
             Sweep(loss.ChangedControl,n,false);
             Sweep(loss.ChangedControl,2*n,false);
         }
-        return new(loss,timing,comparisons.ToArray(),rows.Count);
+        BoundaryStudy? boundary=null;
+        if(n>=3 && sweeps.Count==2 && timing.AudioOnset is {} onset &&
+           sweeps[0].LastLoss<=sweeps[1].LastLoss)
+        {
+            var model=FitBoundary(loss.ChangedControl,sweeps,onset);
+            Sweep(loss.ChangedControl,n+1,false,true);
+            Sweep(loss.ChangedControl,2*n-1,false,true);
+            cancel.ThrowIfCancellationRequested();
+            if(sweeps.Count==4) boundary=VerifyBoundary(model,sweeps);
+        }
+        return new(loss,timing,comparisons.ToArray(),rows.Count){Boundary=boundary};
     }
 }

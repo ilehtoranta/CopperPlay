@@ -559,6 +559,43 @@ Continuation.Reproduced is true for the same decline, false for a stable
 comparison and null for ambiguous evidence. Neither a timing boundary nor
 an audio cue authorizes a performance input or modifies policy memory.
 
+### Comparing possible physical causes
+
+ObjectAttribution.StudyImpact is an optional offline extension of
+StudyInputLoss. Restore the same source in the callback for every
+plan. Supply one ImpactProbe.Add per requested field with normalized
+pace, the complete composited image in the origin's coordinate system,
+its width, and optionally stereo samples and independent progress.
+Buffers may be reused immediately. Frame size, image, audio and
+measurements must agree throughout identical input prefixes. The
+study retains fingerprints and component measurements during the
+experiment. The result contains no images, audio or fingerprints.
+
+The study reuses the control timing trials and can also shift the
+distinguishing input on the losing path at its original and double
+duration. It runs at most 70 distinct plans including an optional
+recorded continuation. Each contrast compares adjacent pulse starts
+at equal duration, with at least two trials on either side of one
+consistent outcome transition. Fields are one-based. Zero means no
+observed difference or touch. Missing audio evidence is null.
+
+VisualCounterexample means the two outcomes shared the entire image
+history through the onset of a sound characteristic of the loss.
+The sound can be recognized only on the following field. Hidden
+state and display latency can mask a real collision.
+
+Passages lists continuously observed, similarly sized components
+approaching a stable reference selected from the origin. A gap is
+the minimum box separation through the loss field. Only adjacent
+pixels belonging to the actual connected components count as touch.
+RepeatedTouchAssociation requires a single matching candidate, a
+shared approach, touch before the sound only on losing paths and
+clearance on alternatives across distinct controls. Competing
+candidates or identical images through the cue prevent promotion.
+These observations cannot establish internal hitboxes or rule out
+terrain, occlusion or other unobserved causes. They do not award
+objective progress or alter the gameplay policy.
+
 ### Refining a supported timing effect
 
 For a supported timing effect with no isolated candidate, the planner

@@ -397,6 +397,9 @@ public sealed record VisualMemory(Indicator[] Indicators,ObjectTrack[] Objects,i
         (a.Kind=="number" ? Math.Min(Math.Abs((long)a.X-b.X),Math.Abs((long)a.X+a.Width-b.X-b.Width))<=2 :
         a.X==b.X && a.Width==b.Width);
 
+    internal static List<ObjectTrack> ImpactParts(int[] pixels,int width,Dictionary<ObjectTrack,int> seeds)=>
+        Empty.Components(pixels,width,pixels.Length/width,ReadBars(pixels,width).ToList(),64,seeds);
+
     private List<ObjectTrack> Components(int[] image,int w,int h,List<Indicator> fields,int limit,
         Dictionary<ObjectTrack,int>? seeds)
     {

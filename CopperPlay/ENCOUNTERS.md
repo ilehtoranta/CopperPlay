@@ -1416,3 +1416,106 @@ through a healthy confirmation point after the move. Check sustained progress
 and allow the notification margin before labeling the section safe. A later
 loss can then be recorded with the longer path. Exclude ambiguous sections
 near the terminal animation. Keep passive follow-up separate from active play.
+
+### Optimizing safe progress
+
+Call `PracticeJournal.PlanProgress` when the host can measure objective
+progress independently of score. Existing `Plan` calls keep their original
+value-based ranking. Use the same signed integer scale for the verified
+path's `PracticePoint.Height` and every private `HorizonSample.Progress`.
+Higher values must consistently mean closer to the objective. For example,
+use verified checkpoints reached, distance along a route, or constraints
+satisfied. Use a new journal scope when the objective or its scale changes.
+A region change resets the stall comparison. The progress scale must remain
+comparable across any region transition inside a probe.
+
+```csharp
+var decision = journal.PlanProgress(start, path, recentFrames, legal,
+    stages: [60, 30, 30], width: 3, budget: 360,
+    minimumAdvance: 2, variation: attempt, simulate: Probe);
+if (decision.Plan is { } plan)
+{
+    // Recheck the live anchor, execute only plan.First and verify plan.Expected.
+    var measured = plan.Progress!;
+    // measured.Advanced describes the simulation. Observe the actual outcome separately.
+}
+```
+
+With a confirmation margin of 30 fields this schedule can compare three
+moves at 60 and 90 fields and, if necessary, again at 120 fields. The first
+stage is the move. Subsequent stages apply identical controls to surviving
+branches. The default `ProgressFollowup.Neutral` tests retention after release.
+Use `ProgressFollowup.Generated` for games where the player must keep acting.
+These controls run only in isolated simulations. Each probe must report risk
+over its entire segment. Missing progress, unknown risk or loss removes that
+branch. If the time budget cannot cover the required confirmation interval
+or a longer learned danger warning, the planner abstains.
+
+The planner compares the lowest reading in the trailing confirmation window,
+including the closest sample at or before its start. The lower bound applies
+only at sampled boundaries. This allows a setup move to pay off later while
+rejecting a last-instant spike as evidence of sustained progress. Rank by
+this retained reading, then stability and original candidate order. The
+ordinary Value field still needs to be finite but does not vote here.
+MinimumAdvance sets the meaningful gain and early-stop separation. With no
+advance, a safe hold or retreat can still win. Inspect `Progress.Advanced`
+before treating the result as progress. Never train a skill from a prediction.
+
+After two nominal steps without a net gain of MinimumAdvance in the same
+region, the planner spends the available lookahead and tries a different
+activation time when a candidate slot is free. It keeps the neutral reference
+and a recalled suggestion. A stall never relaxes risk or confirmation checks.
+
+For delayed loss notifications, set the optional `releaseCheck` to the required
+number of safe fields after the first move (0 disables extra checks, maximum
+960). Use it when releasing the controls is a meaningful fallback. The planner
+first ranks equally timed progress probes. It then tests the leader under
+neutral input, starting at its exact first endpoint. Already checked neutral
+spans count toward the requirement. A generated follow-up never counts toward
+a release check. Supply risk for the whole interval on each additional probe
+of up to 120 fields. These probes test safety only and need no Progress reading.
+
+A loss or unknown risk vetoes that choice. The next candidate must pass its
+own check in full. An accepted alternative reports `Stop == "release-veto"`.
+`ReleaseFields` counts the observed neutral interval, and `ReleaseVetoes`
+counts candidates rejected in this final check. The planner reserves room for
+one complete check before deepening a comparison. It returns no plan if no
+candidate qualifies within budget. For example, three 60-field moves with two
+30-field neutral follow-ups and a 120-field release check require at most
+3 × (60 + 120) = 540 fields. Include extra budget if generated follow-ups
+are used. Safety is conditional on the tested interval and controls. Replan
+after each live move and reassess danger before changing the controls.
+
+#### Shorter decisions on a plateau
+
+Call `ScheduleProgress` once per normal decision window when using neutral
+follow-ups. It may split the window into two equal parts after a stall. This
+changes how often the controller sees the real game. Both parts draw from
+the original budget. For example, with a 30-field margin, stages [60, 30, 30],
+width 3, a budget of 540 and a 120-field release check, each half gets stages
+[30, 30] and a budget of 270. The two decisions still cover 60 live fields.
+The scheduler keeps the original window if an equal split is impossible or
+each half cannot fund the confirmation probes and one complete release check.
+It accounts for the current danger warning. A new warning at the midpoint can
+still cause the next plan to abstain.
+
+```csharp
+var schedule = journal.ScheduleProgress(start, path, [60, 30, 30],
+    width: 3, budget: 540, minimumAdvance: 2, releaseCheck: 120);
+for (int i = 0; i < schedule.Decisions; i++)
+{
+    var decision = journal.PlanProgress(start, path, recentFrames, legal,
+        schedule.Stages, width: 3, budget: schedule.Budget, minimumAdvance: 2,
+        variation: attempt + i, simulate: Probe, releaseCheck: 120);
+    if (decision.Plan is not { } plan) break; // Delegate to the host recovery policy.
+    (start, path, recentFrames) = ExecuteAndVerify(start, plan.First, plan.Expected);
+}
+```
+
+Here ExecuteAndVerify is host code. It must check the live start, apply the
+first macro once, compare the actual endpoint with Expected, and return a
+fresh path and observations. Keep the nominal journal step unchanged across
+short decisions. For a known pause, allow time for both the interruption and
+delayed loss notification when setting releaseCheck. Pass the same value to
+scheduling and planning. Record the active result separately from any passive
+follow-up. No finite check guarantees survival beyond its endpoint.

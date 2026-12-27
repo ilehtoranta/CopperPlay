@@ -1301,3 +1301,30 @@ Return observations at exactly those times from the same starting checkpoint.
 A missing result or a modification to either request is counted against the
 trial budget as unknown and supplies no evidence. The host remains responsible
 for verifying the checkpoint and the inputs actually executed.
+
+### Delayed credit at a checkpoint
+
+Use a separate `ContinuationPractice` for each exact planning boundary, objective
+and observation horizon. Restore that checkpoint privately. Fingerprint each
+candidate and suffix from the complete timed inputs, including neutral spans.
+Pass candidates in immediate preference order. Include the actual decision
+and alternatives. The host can revisit earlier decisions from latest to
+earliest after either a success or a failure, keeping the remaining inputs
+fixed within each comparison. Never splice in a state from the other branch.
+
+`Reconsider` requests only missing or uncertain trials, stopping before a
+partial comparison would exceed the replay budget. The host must verify the
+start, run the action and continuation consecutively and return full state
+identities at both boundaries. Report risk across the entire trial. A missing
+observation is unknown. A confirmed loss cannot count as progress. Pass null
+for progress when risk is unknown or lost. The session holds up to 256 trials.
+It is single-threaded. Discard it on a goal, input mapping or simulator change.
+
+`Rank` compares the same suffixes at the same horizon. It prefers more safe
+measured outcomes, then fewer losses, then paired wins minus defeats and
+finally advances. Ties preserve the host preference. Unmatched observations
+do not vote. Counts describe the chosen probes, not success probabilities.
+Inspect the counts before choosing. If no candidate has a safe measured
+continuation, gather more evidence or fall back to the host recovery policy.
+The ranking never authorizes replay or proves completion. Verify the actual
+state and reassess the next decision before applying further input.

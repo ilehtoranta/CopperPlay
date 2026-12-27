@@ -1328,3 +1328,29 @@ Inspect the counts before choosing. If no candidate has a safe measured
 continuation, gather more evidence or fall back to the host recovery policy.
 The ranking never authorizes replay or proves completion. Verify the actual
 state and reassess the next decision before applying further input.
+
+### Adaptive continuation planning
+
+Call `AdaptiveContinuation.Plan` with an exact live boundary, legal simultaneous
+digital inputs, one to eight stage lengths (4–120 fields each), a search width
+of 2–8, and a total simulated-field budget. A variation index rotates the
+action menu across practice attempts. An optional first macro can carry a
+previously successful suggestion from the same checkpoint and objective.
+The planner generates alternatives itself, including a neutral comparison.
+
+The host owns the isolated snapshots. For each callback, restore the requested
+snapshot, apply exactly the supplied macro, and keep the resulting snapshot
+available for later probes. Return the actual start and end identities, risk
+for the whole segment, an absolute objective value (higher is better), and
+whether the observed result is stable. Calibrate the lead margin in those
+same units. A stable leader with sufficient separation stops the search early.
+Otherwise, the surviving branches receive a common newly generated continuation
+until they separate or a complete additional wave no longer fits. Unknown
+and losing branches cannot win. A losing continuation does not establish that
+every other possible continuation would fail.
+
+A null result requires a host recovery decision. A budget or depth limit can
+return a provisional choice without evidence of stability. Apply only the
+first macro after rechecking the live anchor. Verify the actual endpoint
+against Expected, discard speculative state on drift, and plan again. Neither
+a stale hint nor a simulated endpoint is a completion certificate.

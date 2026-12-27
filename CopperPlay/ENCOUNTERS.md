@@ -1354,3 +1354,38 @@ return a provisional choice without evidence of stability. Apply only the
 first macro after rechecking the live anchor. Verify the actual endpoint
 against Expected, discard speculative state on drift, and plan again. Neither
 a stale hint nor a simulated endpoint is a completion certificate.
+
+### Remembering practiced moves and delayed losses
+
+Use one `PracticeJournal` per game configuration, objective and practice origin.
+Supply separate fingerprints for the edition/control configuration and objective.
+Keep the same time units, normalized progress scale and observation cadence.
+The origin is an exact checkpoint. A host should choose its own trusted private
+file per scope and use one writer. Load only a previously saved file.
+
+1. Before acting, pass the verified path ending at the current planning boundary
+   and three recent CourseFrames to `Plan`. Exact matches take priority.
+   Similar moving views can seed a fresh simulation when no competing movement
+   has comparable support. A warning disables approximate suggestions.
+2. Execute only after the usual live boundary and control checks. Verify
+   the actual endpoint against the expected state. Keep a copy of the pre-action
+   frames, original plan and the actual start and end for later assessment.
+3. Call `Observe` with that decision and the confirmed path including both
+   endpoints. Credit a safe advance only once the confirmation margin has
+   elapsed. Unknown observations cannot teach a move. Report a verified loss
+   even when notification arrives later. The margin estimates the time
+   between the last actionable point and loss notification.
+4. Save after learning. The versioned file retains up to 128 movements
+   and 64 distinct loss paths, with at most 512 points per path. Loading
+   validates the archive before replacing the current journal. Save uses
+   a flushed sibling file and replacement. No raw frames or emulator snapshots
+   are stored. Keep the file private as it contains inputs and state identities.
+
+Two independent terminal identities supporting the same recent progress
+pattern can trigger a warning. A guarded search must cover the estimated
+lead plus the notification margin, even when a short probe appears stable.
+If the budget or stage schedule is insufficient, Plan can return a null
+decision. The advisory restart index refers to the current verified path.
+Never substitute a historical state on visual similarity. A loss in the
+exposure window withdraws an affected hint, without banning the action.
+These observations do not establish causality or guarantee future safety.

@@ -15,7 +15,13 @@ public static class AdaptiveContinuation
     public static HorizonPlan? Plan(PlanningBoundary start, IReadOnlySet<string> controls,
         string[][] legal, int[] stages, int width, int fieldBudget, double margin, int variation,
         Func<PlanningBoundary,InputSegment[],HorizonSample> simulate,
-        InputSegment[]? preferred = null, CancellationToken cancel = default)
+        InputSegment[]? preferred = null, CancellationToken cancel = default) =>
+        Search(start,controls,legal,stages,width,fieldBudget,margin,variation,simulate,preferred,cancel,0);
+
+    internal static HorizonPlan? Search(PlanningBoundary start, IReadOnlySet<string> controls,
+        string[][] legal, int[] stages, int width, int fieldBudget, double margin, int variation,
+        Func<PlanningBoundary,InputSegment[],HorizonSample> simulate,
+        InputSegment[]? preferred, CancellationToken cancel, long minimum)
     {
         if (start == null || !start.Valid() || stages == null || stages.Length is <1 or >8 ||
             stages.Any(x=>x is <4 or >120) || width is <2 or >8 || variation<0 ||
@@ -67,10 +73,11 @@ public static class AdaptiveContinuation
             var best=ranked[0];
             HorizonPlan Pick(string reason)=>new(TransitionPlans.Copy(best.First),best.Expected,
                 depth,calls,fields,reason);
-            if(best.Last.Stable && (ranked.Length==1 || best.Last.Value-ranked[1].Last.Value>=margin))
+            bool covered=best.Last.End.Fields-start.Fields>=minimum;
+            if(covered && best.Last.Stable && (ranked.Length==1 || best.Last.Value-ranked[1].Last.Value>=margin))
                 return Pick("stable");
-            if(depth==spans.Length) return Pick("limit");
-            if(fields+active.Count*spans[depth]>fieldBudget) return Pick("budget");
+            if(depth==spans.Length) return covered ? Pick("limit") : null;
+            if(fields+active.Count*spans[depth]>fieldBudget) return covered ? Pick("budget") : null;
 
             // A common generated suffix isolates the effect of the first decision.
             // Compare only complete waves of equal elapsed guest time.

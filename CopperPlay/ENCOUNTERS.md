@@ -1519,3 +1519,17 @@ short decisions. For a known pause, allow time for both the interruption and
 delayed loss notification when setting releaseCheck. Pass the same value to
 scheduling and planning. Record the active result separately from any passive
 follow-up. No finite check guarantees survival beyond its endpoint.
+
+### Adaptive danger planning
+
+Use PracticeJournal.PlanAdaptive in place of PlanProgress for neutral follow-ups
+when a warning can exceed the normal schedule. The host still verifies the live
+anchor and expected endpoint. On a warning the planner reserves the longer of
+the required release check and the predicted danger lead plus notification
+margin (with at least a full margin after the move). It screens equally timed
+moves, then extends promising branches with neutral segments of up to 120 fields.
+Only complete safe trajectories with observed progress compete. If the ordinary
+planner abstains without a warning, remaining budget can fund a rotated escape
+menu. Stop reports danger or escape for these paths. A null result delegates
+recovery to the host and never establishes that waiting is safe. Keep calling
+Observe on confirmed intermediate advances as well as recording later losses.

@@ -636,6 +636,41 @@ Use Gap.Predict only for the same measured approach and time window.
 It is retrospective evidence for a spatial threshold. Input timing
 can predict a loss even when no collision has been established.
 
+### Testing relative motion at the boundary
+
+StudyBoundary also tests whether projected closest approach separates
+outcomes at the same lag-adjusted field. It reuses the control sweeps
+and requires no extra forks. BoundaryStudy.Motion is absent if there
+is no common training alignment or pre-decline observation window.
+
+The motion check accepts approaching components within one reference
+body length. It subtracts the tracked reference centre from the other
+centre every field, then fits a constant relative velocity over four
+consecutive fields. Repeated images consume time. At least two changes
+of relative position are required. Speed and signed radial closing
+speed use capture pixels per field. AngleDegrees measures deviation
+from a direct approach, positive clockwise on a screen with y down.
+
+ClosestDistance projects the centre separation along the relative
+velocity vector up to the original decline field, for at most three
+fields. The closest point can occur before the end of that interval.
+The model learns a local interval between the largest projected loss
+distance and the smallest projected clear distance. The interval must
+be at least two pixels wide. MotionBoundary.Predict returns null
+inside that interval or for incompatible evidence.
+
+Comparisons retains the adjacent starts of each sweep, including
+competing components. ConflictingApproaches flags identical sets of
+relative offsets and velocities leading to opposite outcomes across
+those starts. Measured counts arms with at least one usable
+vector, Competing counts the subset with multiple vectors and TooLate
+counts declines at or before observation. A missing or ambiguous
+measurement, changing identity, visible contact, inconsistent timing
+or a nonclosing loss prevents promotion. The fitted bounds must
+classify every reserved trial without adjustment. The prediction is
+specific to this fork and image geometry. A correlation after the
+sound can also reflect a response to an event.
+
 ### Refining a supported timing effect
 
 For a supported timing effect with no isolated candidate, the planner

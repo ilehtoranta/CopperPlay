@@ -30,12 +30,18 @@ public sealed record PulseBoundary(string Control,int ShortDuration,int LongDura
 }
 
 public sealed record BoundaryStudy(int TrainingTrials,int ValidationTrials,int PulsePredictions,
-    int PulseErrors,int? ObservedPoseLag,PulseBoundary? Pulse,GapBoundary? Gap);
+    int PulseErrors,int? ObservedPoseLag,PulseBoundary? Pulse,GapBoundary? Gap)
+{
+    public MotionStudy? Motion {get;init;}
+}
 
 public static partial class ObjectAttribution
 {
     sealed record BoundarySweep(int Duration,int LastLoss,(ImpactProbe Probe,int Loss,int? Cue)[] Arms);
-    sealed record BoundaryFit(PulseBoundary Pulse,int? Lag,GapBoundary? Gap,ImpactProbe Reference);
+    sealed record BoundaryFit(PulseBoundary Pulse,int? Lag,GapBoundary? Gap,ImpactProbe Reference)
+    {
+        internal MotionStudy? Motion {get;init;}
+    }
 
     // The first observable split relative to the sound is measurable
     // even when a hidden spatial boundary cannot be identified. Multiple
@@ -63,7 +69,7 @@ public static partial class ObjectAttribution
         return path;
     }
 
-    static BoundaryFit FitBoundary(string control,List<BoundarySweep> training,int cue)
+    static BoundaryFit FitBoundary(string control,List<BoundarySweep> training,int cue,int onset)
     {
         var a=training[0];var b=training[1];
         var pulse=new PulseBoundary(control,a.Duration,b.Duration,a.Arms.Length,a.LastLoss,b.LastLoss);
@@ -74,6 +80,8 @@ public static partial class ObjectAttribution
         if(lag==null) return result;
         // A split already visible before the cue needs no delay correction.
         int delay=Math.Max(0,lag.Value),field=cue+delay;
+        if(field<onset)
+            result=result with {Motion=FitMotion(training,reference,field,cue,Math.Min(3,onset-field))};
         int low=0,high=int.MaxValue;
         ImpactPass? first=null;
         foreach(var arm in training.SelectMany(s=>s.Arms))
@@ -119,6 +127,9 @@ public static partial class ObjectAttribution
             }
         }
         return new(sweeps[0].Arms.Length+sweeps[1].Arms.Length,tested,predicted,errors,lag,
-            monotone && errors==0 ? pulse : null,gap);
+            monotone && errors==0 ? pulse : null,gap)
+        {
+            Motion=fit.Motion is {} motion ? VerifyMotion(motion,sweeps,fit.Reference,lag!=null) : null
+        };
     }
 }

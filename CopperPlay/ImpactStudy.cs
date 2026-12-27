@@ -201,7 +201,7 @@ public static partial class ObjectAttribution
         if(n>=3 && sweeps.Count==2 && timing.AudioOnset is {} onset &&
            sweeps[0].LastLoss<=sweeps[1].LastLoss)
         {
-            var model=FitBoundary(loss.ChangedControl,sweeps,onset);
+            var model=FitBoundary(loss.ChangedControl,sweeps,onset,loss.Onset);
             Sweep(loss.ChangedControl,n+1,false,true);
             Sweep(loss.ChangedControl,2*n-1,false,true);
             cancel.ThrowIfCancellationRequested();

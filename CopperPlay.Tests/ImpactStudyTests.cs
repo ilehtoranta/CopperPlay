@@ -38,11 +38,31 @@ public sealed class ImpactStudyTests
                 travel=Math.Min(t*3,35);
                 if(t>=reveal && loss) travel=mode=="overlap" && challenge ? 36 : 38;
             }
+            int pan=0,offset=0;
+            if(mode.StartsWith("motion",StringComparison.Ordinal))
+            {
+                // Identical final separation for every arm. One approach
+                // slows down, another crosses the direct path at an angle.
+                bool direct=loss;
+                bool oblique=!direct && mode is "motion-angle" or "motion-pan";
+                if(mode=="motion-pan") pan=t%4;
+                travel=2*t;
+                if(t>8)
+                {
+                    if(direct || oblique) travel=t<12 ? 23-2*(12-t) : Math.Min(35,23+4*(t-12));
+                    else travel=t<12 ? 29-3*(12-t) : Math.Min(35,29+2*(t-12));
+                }
+                if(oblique && t>8 && t<15) offset=-3*Math.Min(t-8,15-t);
+                // A losing pulse starts no later than field six. Only
+                // react to its five-field release once it is observable.
+                if(mode=="motion-shift" && loss && duration==5 && t>=11)
+                    travel=t==11 ? 24 : Math.Min(35,29+2*(t-12));
+            }
             for(int y=34;y<46;y++)
             {
-                Array.Fill(pixels,1,y*Width+66,12);
+                Array.Fill(pixels,1,y*Width+66+pan,12);
                 if(mode!="vanished" || t<18)
-                    Array.Fill(pixels,2,y*Width+14+travel,12);
+                    Array.Fill(pixels,2,(y+offset)*Width+14+travel+pan,12);
                 if(mode=="competing")
                     Array.Fill(pixels,4,y*Width+108-Math.Min(t*3,30),12);
             }
@@ -176,6 +196,72 @@ public sealed class ImpactStudyTests
         Assert.Null(result!.Boundary);
         Assert.Equal(ObjectAttribution.StudyImpact(Trial(),Place,
             (p,t,o)=>Simulate(p,t,o,"silent"))!.Rollouts,calls);
+    }
+
+    [Fact]
+    public void ClosestApproachRespectsDirectionAngleAndTimeLimit()
+    {
+        var direct=new RelativeApproach(1,2,10,-10,0,5,0);
+        var crossing=direct with {Vx=3,Vy=4};
+        Assert.Equal(0,direct.AngleDegrees);
+        Assert.Equal(5,direct.ClosestDistance(1));
+        Assert.Equal(0,direct.ClosestDistance(5));
+        Assert.Equal(direct.Speed,crossing.Speed);
+        Assert.Equal(3,crossing.ClosingSpeed);
+        Assert.Equal(8,crossing.ClosestDistance(4),8);
+        Assert.Equal(53.13,crossing.AngleDegrees,2);
+        Assert.Equal(-53.13,(crossing with {Vy=-4}).AngleDegrees,2);
+        Assert.Equal(10,(direct with {Vx=-5}).ClosestDistance(4));
+        Assert.Equal(10,(direct with {Vx=0}).ClosestDistance(4));
+    }
+
+    [Theory]
+    [InlineData("motion-speed")]
+    [InlineData("motion-angle")]
+    [InlineData("motion-pan")]
+    public void MotionSeparatesIdenticalGapsOnReservedTrials(string mode)
+    {
+        var study=ObjectAttribution.StudyBoundary(Trial(),Place,
+            (p,t,o)=>Simulate(p,t,o,mode))!.Boundary!;
+        Assert.Null(study.Gap);
+        var motion=Assert.IsType<MotionStudy>(study.Motion);
+        Assert.Equal(48,motion.Measured);
+        Assert.False(motion.ConflictingApproaches);
+        Assert.Equal(0,motion.Competing);
+        Assert.Equal(0,motion.TooLate);
+        Assert.Equal(4,motion.Comparisons.Length);
+        var model=Assert.IsType<MotionBoundary>(motion.Boundary);
+        foreach(var pair in motion.Comparisons)
+        {
+            var x=Assert.Single(pair.Losing);
+            var y=Assert.Single(pair.Clear);
+            Assert.Equal(17,x.Distance);
+            Assert.Equal(x.Distance,y.Distance);
+            Assert.Equal(4,x.Speed);
+            Assert.Equal(mode=="motion-speed" ? 2 : 5,y.Speed);
+            Assert.True(model.Predict(x));
+            Assert.False(model.Predict(y));
+            Assert.Null(model.Predict(x with {Field=16}));
+            Assert.Null(model.Predict(x with {Color=3}));
+            Assert.Null(model.Predict(x with {Vx=0}));
+            Assert.Null(model.Predict(x with {Vx=double.NaN}));
+            Assert.Null(model.Predict(x with {Vx=3}));
+        }
+    }
+
+    [Theory]
+    [InlineData("motion-shift")]
+    [InlineData("post")]
+    [InlineData("competing")]
+    [InlineData("touch")]
+    [InlineData("vanished")]
+    public void UnverifiedTrajectoriesCannotPromoteAMotionBoundary(string mode)
+    {
+        var study=ObjectAttribution.StudyBoundary(Trial(),Place,
+            (p,t,o)=>Simulate(p,t,o,mode))!.Boundary!;
+        Assert.Null(study.Motion?.Boundary);
+        if(mode=="motion-shift") Assert.True(study.Motion!.ConflictingApproaches);
+        Assert.NotNull(study.Pulse);
     }
 
     [Fact]

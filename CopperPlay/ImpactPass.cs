@@ -83,7 +83,7 @@ public sealed partial class ImpactProbe
         (double)b.Height/a.Height is >=.7 and <=1.4 &&
         (double)b.Area/a.Area is >=.5 and <=2;
 
-    internal ImpactPass[] Passages(ImpactProbe other,int end,int? cue)
+    internal ImpactPass[] Passages(ImpactProbe other,int end,int? cue,bool motion=false)
     {
         if(anchor==null || anchor!=other.anchor || frames[end-1] is not {} last) return [];
         List<ImpactPass> candidates=[];
@@ -121,7 +121,9 @@ public sealed partial class ImpactProbe
                 if(clearHit==0 && y.Edges>0) clearHit=start+i;
                 if(different==0 && (a.Anchor!=b.Anchor || x!=y)) different=start+i;
             }
-            if(closing<2 || low>Math.Max(anchor.Width,anchor.Height)/2) continue;
+            // Fast approaches may still be a body length away at the
+            // observation field. Preserve the existing static proximity gate.
+            if(closing<2 || low>Math.Max(anchor.Width,anchor.Height)/(motion ? 1 : 2)) continue;
             candidates.Add(new(anchor.Id,color,start,end,low,high,hit,clearHit,different));
         }
         return candidates.ToArray();

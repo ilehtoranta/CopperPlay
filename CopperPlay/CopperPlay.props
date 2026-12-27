@@ -2,6 +2,11 @@
   <PropertyGroup>
     <CopperPlaySupportsBendProfile>true</CopperPlaySupportsBendProfile>
     <CopperPlaySupportsFeedbackControl>true</CopperPlaySupportsFeedbackControl>
+    <CopperPlaySupportsCrossHorizon>true</CopperPlaySupportsCrossHorizon>
+    <CopperPlaySupportsDelayedTiming>true</CopperPlaySupportsDelayedTiming>
+    <CopperPlaySupportsTimingSearch>true</CopperPlaySupportsTimingSearch>
+    <CopperPlaySupportsRouteTiming>true</CopperPlaySupportsRouteTiming>
+    <CopperPlaySupportsTimingMemory>true</CopperPlaySupportsTimingMemory>
     <CopperPlaySupportsLessons>true</CopperPlaySupportsLessons>
     <CopperPlaySupportsPaceLearning>true</CopperPlaySupportsPaceLearning>
     <CopperPlaySupportsSustainedPace>true</CopperPlaySupportsSustainedPace>

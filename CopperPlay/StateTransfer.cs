@@ -6,7 +6,8 @@ public readonly record struct StateTrial(string Status,bool? BorrowedLower=null,
 {
     public bool? AveragedFallback {get;init;}
     public ControlTiming? Timing {get;init;}
-    public bool? PredictedLower=>BorrowedLower??AveragedFallback??LocalLower??Timing?.Lower;
+    public SwitchWindow? Window {get;init;}
+    public bool? PredictedLower=>BorrowedLower??Window?.Lower??AveragedFallback??LocalLower??Timing?.Lower;
 }
 
 public readonly record struct StateAverage(int Models,double HigherFraction)
@@ -23,7 +24,7 @@ public readonly record struct StateProjection(ResponseEstimate Direct,int Altern
 
 // One private fork, including the four calibration paths. No references
 // to the donor memory or its game state survive calibration.
-public sealed class StateTransfer
+public sealed partial class StateTransfer
 {
     readonly PhysicalResponseProbe.StateCheck check;
     readonly List<StateTrial> trials=[];

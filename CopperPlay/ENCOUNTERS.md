@@ -1779,3 +1779,29 @@ a count as permission to execute a move. A mismatch on replay resets the selecte
 count and leaves the path available for a later recheck. An unrelated start
 is rejected without changing the count. Only promote an isolated candidate
 after a successful check. Count these checks separately from independent play.
+
+### Speed experiments on completed routes
+
+TryShortcut tests one PracticeEdit against a confirmed route in this journal.
+Back counts moves backwards from the last non-neutral move. Remove deletes
+one to eight moves. Trim instead shortens one move by a field count. A donor
+index replaces the deleted window with one move at DonorBack in another
+confirmed route. These offsets generate hypotheses only.
+
+Restore the exact prefix checkpoint in probe, including input and timing.
+A donor contributes controls only. All state digests from the change onward
+come from new execution. Return Unknown while continuing, Loss to abort, or
+Completed at the first positive observation. Use the same observation cadence
+for the original and the candidate. A final step may end after only one to
+three fields. Other steps still require at least four. A shortened sequence
+may coast with neutral input, bounded by the original duration minus one field.
+
+The verify callback must start independently from the journal origin, without
+reusing probe results. It must reproduce every boundary and goal. Only then
+can ConfirmRoute retain the candidate. TryShortcut returns an independent copy
+even when all four slots are occupied. For a speed search, keep the shortest
+returned Steps separately and confirm them in a dedicated journal before saving.
+Each trial is bounded by 512 steps and one complete verification. Limit the
+number of edits at the caller and pass a cancellation token for long runs.
+The objective here is elapsed fields only. Evaluate score and other constraints
+separately before promoting a route for a different objective.

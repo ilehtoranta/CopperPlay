@@ -17,7 +17,9 @@ public sealed partial class PracticeJournal
         confirmedGoal ? PracticeResult.Completed : PracticeResult.Loss;
 
     bool ValidRoute(RouteStep[]? steps)=>steps is {Length:>0 and <=512} &&
-        steps.All(x=>x!=null && GameMemoryScope.Valid(x.End) && ValidMove(x.Move)) &&
+        steps.All(x=>x!=null && GameMemoryScope.Valid(x.End) &&
+            InputMacro.Valid(x.Move,controls,8,120) && x.Move.All(m=>m.X==0 && m.Y==0)) &&
+        steps.SkipLast(1).All(x=>Duration(x.Move)>=4) &&
         (long)origin.Field+steps.Sum(x=>x.Move.Sum(p=>p.Fields))<=int.MaxValue;
 
     public bool ConfirmRoute(PlanningBoundary start, RouteStep[] steps, PracticeResult observed,

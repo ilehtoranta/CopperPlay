@@ -6,7 +6,11 @@ public sealed record SkillAdvice(InputSegment[]? Suggestion,int? DangerLead,int?
 {
     public int ContrastSupport { get; init; }
 }
-public sealed record PracticedDecision(SkillAdvice Advice,HorizonPlan? Plan);
+public sealed record PracticedDecision(SkillAdvice Advice,HorizonPlan? Plan)
+{
+    public int SkillProbes { get; init; }
+    public int SkillVerified { get; init; }
+}
 
 /// <summary>Single-writer memory for one edition, control layout, objective and practice origin.
 /// Similarity can suggest a probe. No stored action is authorized for playback.</summary>

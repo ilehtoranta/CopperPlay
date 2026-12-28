@@ -1533,3 +1533,19 @@ planner abstains without a warning, remaining budget can fund a rotated escape
 menu. Stop reports danger or escape for these paths. A null result delegates
 recovery to the host and never establishes that waiting is safe. Keep calling
 Observe on confirmed intermediate advances as well as recording later losses.
+
+### Active reuse in PlanAdaptive
+
+Recall stays conservative. For simulation only, the adaptive planner can also
+try competing moves from confirmed lessons within a maximum three-frame
+descriptor distance of 24. Static or low-contrast views cannot trigger this
+broader lookup. An existing contrast recommendation takes precedence.
+At most two distinct legal proposals are screened, leaving a slot for a fresh
+candidate. The same field budget, warning horizon and neutral release check
+apply to both. The planner ranks completed safe traces by retained progress.
+A remembered move never transfers its old endpoint to a new state.
+
+SkillProbes counts remembered roots actually simulated, SkillVerified counts
+those with complete safe progress observations, and Stop "skill" identifies
+a selected remembered root. These counters do not imply successful execution.
+Check the observed join and delayed outcome before calling Observe.

@@ -2,6 +2,33 @@ namespace CopperPlay;
 
 public sealed partial class PracticeJournal
 {
+    // Ambiguous visual neighbours are experiments only. Keep room for a fresh control.
+    List<InputSegment[]> Experiments(PlanningBoundary start, IReadOnlyList<CourseFrame> views,
+        int move, string[][] legal, SkillAdvice advice, int limit)
+    {
+        var result = new List<InputSegment[]>();
+        if (advice.Suggestion != null) result.Add(TransitionPlans.Copy(advice.Suggestion));
+        if (result.Count >= limit || views.Count < 3 || skills.Count == 0 || advice.ContrastSupport>0)
+            return result;
+        var query = Describe(views);
+        if (query[^1].Max()-query[^1].Min()<12 || query.All(x=>PlaceIndex.Distance(x,query[^1])<2))
+            return result;
+        Contrast(start,views,move,legal,advice.DangerLead,advice.RestartIndex,out var disputed);
+        var ranked = skills.Where(x=>x.Move.Sum(p=>p.Fields)==move)
+            .Select(x=>(Lesson:x,Error:x.Context.Zip(query,PlaceIndex.Distance).Max()))
+            .Where(x=>x.Error<=24).OrderBy(x=>x.Error);
+        foreach (var (lesson,_) in ranked)
+        {
+            var input = lesson.Move;
+            if (disputed(input) || result.Any(x=>MacroDiversity.Distance(x,input)==0) ||
+                input.Any(p=>p.Held.Length>0 && !legal.Any(c=>c.Order(StringComparer.Ordinal)
+                    .SequenceEqual(p.Held.Order(StringComparer.Ordinal))))) continue;
+            result.Add(TransitionPlans.Copy(input));
+            if (result.Count>=limit) break;
+        }
+        return result;
+    }
+
     /// <summary>Reserve complete checks for promising moves and look for an
     /// active escape when ordinary progress planning cannot choose.</summary>
     public PracticedDecision PlanAdaptive(PlanningBoundary start, PracticePoint[] path,
@@ -39,7 +66,8 @@ public sealed partial class PracticeJournal
         }
 
         bool warning = advice.DangerLead.HasValue;
-        if (!warning)
+        var remembered = Experiments(start,views,move,legal,advice,Math.Min(2,width-1));
+        if (!warning && remembered.Count==0)
         {
             var normal = PlanProgress(start,path,views,legal,stages,width,budget,minimumAdvance,
                 variation,Probe,releaseCheck:releaseCheck,cancel:cancel);
@@ -56,8 +84,12 @@ public sealed partial class PracticeJournal
             ? advice.Suggestion : [new(menu[0],move/2,0,0),new(menu[menu.Length/2],move-move/2,0,0)];
         var candidates = MacroDiversity.Create(controls,menu,[seed],[],move,Math.Max(2,slots));
         var screened = new List<(InputSegment[] Move,HorizonSample Sample)>();
-        foreach (var input in candidates.Take(slots))
+        int tested=0, verified=0;
+        var roots=remembered.Take(Math.Max(0,slots-1)).ToList();
+        var fresh=candidates.Where(x=>!roots.Any(r=>MacroDiversity.Distance(r,x)==0)).ToArray();
+        foreach (var input in roots.Concat(fresh).Take(slots))
         {
+            if (roots.Contains(input)) tested++;
             var s = Probe(start,input);
             if (s.Risk==StrategicRisk.Safe && s.Progress.HasValue) screened.Add((input,s));
         }
@@ -79,13 +111,15 @@ public sealed partial class PracticeJournal
                 left-=n;
             }
             if (left>0) { rejected++; continue; }
+            bool learned = roots.Contains(input);
+            if (learned) verified++;
             var evidence = policy.Assess(trace.ToArray()) with { ReleaseFields=follow };
             if (best==null || evidence.Retained>best.Progress!.Retained)
                 best = new(TransitionPlans.Copy(input),first.End,trace.Count,calls,spent,
-                    warning ? "danger" : "escape") { Progress=evidence };
+                    learned ? "skill" : warning ? "danger" : "escape") { Progress=evidence };
         }
         if (best!=null) best=best with { Trials=calls, SimulatedFields=spent,
             Progress=best.Progress! with {ReleaseVetoes=rejected} };
-        return new(advice,best);
+        return new(advice,best) { SkillProbes=tested, SkillVerified=verified };
     }
 }

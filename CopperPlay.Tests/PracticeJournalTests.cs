@@ -23,6 +23,49 @@ public sealed class PracticeJournalTests
     static SkillAdvice Ask(PracticeJournal book,int n,int delta=0)=>
         book.Recall(At(Route(n)[11]),Route(n)[..12],Views(delta),10,Legal);
 
+    [Theory]
+    [InlineData(StrategicRisk.Loss)]
+    [InlineData(StrategicRisk.Unknown)]
+    public void AmbiguousSkillsCompeteAndRequireFreshConfirmation(StrategicRisk risk)
+    {
+        var book=Create();
+        Assert.True(Learn(book,1));
+        Assert.True(Learn(book,2,input:"b"));
+        Assert.Null(Ask(book,3).Suggestion);
+        var path=Route(3)[..12];
+        int spent=0;
+        var decision=book.PlanAdaptive(At(path[^1]),path,Views(),Legal,[10],3,90,1,0,(b,m)=>{
+            int n=m.Sum(x=>x.Fields);
+            spent+=n;
+            bool first=b==At(path[^1]);
+            string state=first ? Id(m.Length==2 && m[0].Held.Contains("a")?90:
+                m.Length==2 && m[0].Held.Contains("b")?91:92) : b.State;
+            var end=b with {Fields=b.Fields+n,State=state};
+            return new(b,end,!first && state==Id(90)?risk:StrategicRisk.Safe,
+                0,true){Progress=state==Id(90)?100:state==Id(91)?50:0};
+        });
+        Assert.Equal(2,decision.SkillProbes);
+        Assert.Equal(1,decision.SkillVerified);
+        Assert.Equal("skill",decision.Plan!.Stop);
+        Assert.Equal(Id(91),decision.Plan.Expected.State);
+        Assert.InRange(spent,60,90);
+        Assert.Equal(spent,decision.Plan.SimulatedFields);
+    }
+
+    [Fact]
+    public void IllegalNeighbourIsNeverProbed()
+    {
+        var book=Create();
+        Assert.True(Learn(book,1));
+        var path=Route(2)[..12];
+        var decision=book.PlanAdaptive(At(path[^1]),path,Views(),[["b"]],[10,10],2,120,1,0,(b,m)=>{
+            Assert.DoesNotContain(m,x=>x.Held.Contains("a"));
+            return new(b,b with {Fields=b.Fields+m.Sum(x=>x.Fields),State=Id(90)},
+                StrategicRisk.Safe,0,true){Progress=10};
+        });
+        Assert.Equal(0,decision.SkillProbes);
+    }
+
     [Fact]
     public void DelayedConfirmationAndExactJoinAreRequired()
     {

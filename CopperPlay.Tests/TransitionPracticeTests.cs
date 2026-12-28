@@ -3,6 +3,29 @@ namespace CopperPlay.Tests;
 public sealed partial class ResponseStateTests
 {
     [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void RewrittenOrMissingSampleCannotTeachTheRequestedTransition(int fault)
+    {
+        var study=Paired();
+        InputSegment[] target=[B with {Fields=6},A,Idle(3)];
+        var blind=Trace(0,null);
+        var result=study.PracticeTransitions(target,Marks,blind,1,(plan,times)=>
+        {
+            if(fault==0) plan[0].Held[0]="different";
+            if(fault==1) plan[0]=plan[0] with {Fields=1};
+            if(fault==2) times[^1]++;
+            return fault==3 ? null! : Trace(0,true);
+        })!;
+        var trial=Assert.Single(result.Trials);
+        Assert.Equal("unknown",trial.Outcome.Status);
+        Assert.Equal(result.Before,result.After);
+        Assert.Equal("measured",study.Observe(trial.Plan,Marks,Trace(0,true)).Status);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void ReversedTimingTrendPreservesTheSecondHold(bool observed)

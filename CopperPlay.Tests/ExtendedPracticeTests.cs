@@ -5,7 +5,7 @@ public sealed partial class ResponseStateTests
     // Independent simulator. Both inputs have minimum exposure. The
     // second can accumulate fields across a gap or lose them on release.
     static TransitionPractice RunDurationStudy(ContrastTransfer study,bool reverse,bool continuous,
-        int extra,Func<int,string, bool?,bool?>? change=null,CancellationToken cancel=default)
+        int extra,Func<int,string, bool?,bool?>? change=null,CancellationToken cancel=default,int fault=0)
     {
         var first=reverse ? A : B;
         var second=reverse ? B : A;
@@ -30,8 +30,8 @@ public sealed partial class ResponseStateTests
             bool response=firstHeld>=14 && (!code.Contains('b') || follow>=10);
             bool? lower=response ? reverse : !reverse;
             if(change!=null) lower=change(end,code,lower);
-            times[0]=-1;
-            plan[0].Held[0]="changed";
+            if(end>study.Through && fault==1) times[0]=-1;
+            if(end>study.Through && fault==2) plan[0].Held[0]="changed";
             return Trace(0,lower)[..times.Length];
         }
         var result=study.PracticeAcrossHorizons(target,Marks,blind,1,Play,[Switch(2)],3,Play,extra,cancel)!;
@@ -42,6 +42,18 @@ public sealed partial class ResponseStateTests
         return result;
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void RewrittenExtensionIsUnknownAndCanBeRetried(int fault)
+    {
+        var study=Paired();
+        var result=RunDurationStudy(study,false,true,6,fault:fault);
+        Assert.Equal(1,result.ExtendedCount);
+        Assert.Equal("unknown",result.Trials[^1].Outcome.Status);
+        Assert.Null(result.Window);
+        Assert.True(RunDurationStudy(study,false,true,6).Window?.FromExtendedPractice);
+    }
     [Theory]
     [InlineData(true,true)]
     [InlineData(false,true)]

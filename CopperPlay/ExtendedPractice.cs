@@ -39,9 +39,12 @@ public sealed partial class ContrastTransfer
             int shift=code.Length-Through;
             var deadlines=ExtendedDeadlines(shift);
             var plan=TransitionPlans.Plan(code.PadRight(deadlines[^1],'-'),high,low);
-            var path=freshSample(TransitionPlans.Copy(plan),[..deadlines]);
+            var request=TransitionPlans.Copy(plan);
+            int[] requestedTimes=[..deadlines];
+            var path=freshSample(request,requestedTimes);
             cancel.ThrowIfCancellationRequested();
-            bool? actual=ValidExtension(path) ? Reading(path) : null;
+            bool? actual=path!=null && deadlines.SequenceEqual(requestedTimes) &&
+                TransitionPlans.Unchanged(plan,request) && ValidExtension(path) ? Reading(path) : null;
             trials.Add(new(plan,new(actual==null ? "unknown" : "measured",ActualLower:actual))
                 {Fresh=true,ExtendedThrough=code.Length});
             if(actual==null) break;

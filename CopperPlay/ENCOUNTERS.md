@@ -1631,7 +1631,7 @@ path's `PracticePoint.Height` and every private `HorizonSample.Progress`.
 Higher values must consistently mean closer to the objective. For example,
 use verified checkpoints reached, distance along a route, or constraints
 satisfied. Use a new journal scope when the objective or its scale changes.
-A region change resets the stall comparison. The progress scale must remain
+A region change resets the selected route's stall comparison. The progress scale must remain
 comparable across any region transition inside a probe.
 
 ```csharp
@@ -1754,3 +1754,28 @@ SkillProbes counts remembered roots actually simulated, SkillVerified counts
 those with complete safe progress observations, and Stop "skill" identifies
 a selected remembered root. These counters do not imply successful execution.
 Check the observed join and delayed outcome before calling Observe.
+
+### Confirming a completed practice route
+
+Use one PracticeJournal per exact origin, edition, control layout and objective.
+The host supplies positive evidence for goal and loss. Classify returns Unknown
+when both are missing or contradictory. A disappearing status display alone
+does not establish either outcome. Only pass a confirmed loss to Observe as
+StrategicRisk.Loss. End the recorded steps at the confirmed milestone even
+if play continues and ends in a loss later.
+
+Call ConfirmRoute with the live result and up to 512 RouteSteps, each with a
+legal digital macro and the actual post-move state digest. The replay callback
+must operate on an isolated fresh restore, check the supplied boundary against
+the emulator, execute the request and return the actual boundary and result.
+Return Unknown at intermediate boundaries. The final goal must be independently
+observed. ConfirmRoute returns replay success. Up to four distinct routes are retained.
+At capacity a new win may replace a stale route only. RouteCount reports
+stored routes and RouteConfirmations totals their successful checks.
+
+Save and Load include these routes in archive v3 and still accept v1 and v2.
+RecheckRoute takes a zero-based route index and uses the same private replay contract after loading. Never trust
+a count as permission to execute a move. A mismatch on replay resets the selected route's
+count and leaves the path available for a later recheck. An unrelated start
+is rejected without changing the count. Only promote an isolated candidate
+after a successful check. Count these checks separately from independent play.

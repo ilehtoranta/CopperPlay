@@ -1773,7 +1773,7 @@ observed. ConfirmRoute returns replay success. Up to four distinct routes are re
 At capacity a new win may replace a stale route only. RouteCount reports
 stored routes and RouteConfirmations totals their successful checks.
 
-Save and Load include these routes in archive v3 and still accept v1 and v2.
+Save and Load include these routes in archive v4 and still accept v1 through v3.
 RecheckRoute takes a zero-based route index and uses the same private replay contract after loading. Never trust
 a count as permission to execute a move. A mismatch on replay resets the selected route's
 count and leaves the path available for a later recheck. An unrelated start
@@ -1805,3 +1805,24 @@ Each trial is bounded by 512 steps and one complete verification. Limit the
 number of edits at the caller and pass a cancellation token for long runs.
 The objective here is elapsed fields only. Evaluate score and other constraints
 separately before promoting a route for a different objective.
+
+### Continuous speed optimization
+
+Call PracticeJournal.OptimizeSpeed with a budget of 1 to 256 edit attempts.
+Each batch first replays the fastest seed from the exact origin. A missing
+seed, wrong anchor or failed seed check returns null. Verification must
+reset its private emulator on the origin and cache snapshots at each exact
+boundary for probe. The TryShortcut callback contract applies to each edit.
+
+The search first tries deleting individual moves from the end back, then
+shortening moves, borrowing controls from confirmed routes and trimming one
+field. Every strictly faster full replay immediately becomes the next source
+and restarts the scan. The separate record leaves the four donor slots intact.
+Exhausted means this finite scan is complete, not that the route is optimal.
+A new donor or changed donor eligibility restarts the scan.
+
+Save after each batch, and after cancellation if progress should survive.
+Load restores the record and next edit from journal v4. A cancelled edit
+is retried. A returned SpeedRecord is a deep copy for inspection and private
+verification only. Even after loading, never dispatch it to a live game on
+the strength of its saved fields alone. Speed does not constrain score or lives.

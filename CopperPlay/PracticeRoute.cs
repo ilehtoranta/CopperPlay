@@ -42,6 +42,7 @@ public sealed partial class PracticeJournal
         int index=winners.FindIndex(x=>x.Steps.Length==copy.Length &&
             x.Steps.Zip(copy).All(p=>p.First.End==p.Second.End &&
                 TransitionPlans.Unchanged(p.First.Move,p.Second.Move)));
+        if(speed!=null && (index<0 || winners[index].Confirmations==0)) speed=speed with {Next=0};
         if(index>=0) winners[index]=new(copy,Math.Min(1000000,winners[index].Confirmations+1));
         else if(winners.Count<4) winners.Add(new(copy,1));
         else
@@ -58,6 +59,7 @@ public sealed partial class PracticeJournal
         if(index<0 || index>=winners.Count || start==null || !start.Valid() ||
             start.Scope!=scope || !At(origin,start)) return false;
         if(ConfirmRoute(start,winners[index].Steps,PracticeResult.Completed,replay)) return true;
+        if(speed!=null) speed=speed with {Next=0};
         winners[index]=winners[index] with {Confirmations=0};
         return false;
     }

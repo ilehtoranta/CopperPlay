@@ -1631,7 +1631,7 @@ path's `PracticePoint.Height` and every private `HorizonSample.Progress`.
 Higher values must consistently mean closer to the objective. For example,
 use verified checkpoints reached, distance along a route, or constraints
 satisfied. Use a new journal scope when the objective or its scale changes.
-A region change resets the stall comparison. The progress scale must remain
+A region change resets the selected route's stall comparison. The progress scale must remain
 comparable across any region transition inside a probe.
 
 ```csharp
@@ -1754,3 +1754,75 @@ SkillProbes counts remembered roots actually simulated, SkillVerified counts
 those with complete safe progress observations, and Stop "skill" identifies
 a selected remembered root. These counters do not imply successful execution.
 Check the observed join and delayed outcome before calling Observe.
+
+### Confirming a completed practice route
+
+Use one PracticeJournal per exact origin, edition, control layout and objective.
+The host supplies positive evidence for goal and loss. Classify returns Unknown
+when both are missing or contradictory. A disappearing status display alone
+does not establish either outcome. Only pass a confirmed loss to Observe as
+StrategicRisk.Loss. End the recorded steps at the confirmed milestone even
+if play continues and ends in a loss later.
+
+Call ConfirmRoute with the live result and up to 512 RouteSteps, each with a
+legal digital macro and the actual post-move state digest. The replay callback
+must operate on an isolated fresh restore, check the supplied boundary against
+the emulator, execute the request and return the actual boundary and result.
+Return Unknown at intermediate boundaries. The final goal must be independently
+observed. ConfirmRoute returns replay success. Up to four distinct routes are retained.
+At capacity a new win may replace a stale route only. RouteCount reports
+stored routes and RouteConfirmations totals their successful checks.
+
+Save and Load include these routes in archive v4 and still accept v1 through v3.
+RecheckRoute takes a zero-based route index and uses the same private replay contract after loading. Never trust
+a count as permission to execute a move. A mismatch on replay resets the selected route's
+count and leaves the path available for a later recheck. An unrelated start
+is rejected without changing the count. Only promote an isolated candidate
+after a successful check. Count these checks separately from independent play.
+
+### Speed experiments on completed routes
+
+TryShortcut tests one PracticeEdit against a confirmed route in this journal.
+Back counts moves backwards from the last non-neutral move. Remove deletes
+one to eight moves. Trim instead shortens one move by a field count. A donor
+index replaces the deleted window with one move at DonorBack in another
+confirmed route. These offsets generate hypotheses only.
+
+Restore the exact prefix checkpoint in probe, including input and timing.
+A donor contributes controls only. All state digests from the change onward
+come from new execution. Return Unknown while continuing, Loss to abort, or
+Completed at the first positive observation. Use the same observation cadence
+for the original and the candidate. A final step may end after only one to
+three fields. Other steps still require at least four. A shortened sequence
+may coast with neutral input, bounded by the original duration minus one field.
+
+The verify callback must start independently from the journal origin, without
+reusing probe results. It must reproduce every boundary and goal. Only then
+can ConfirmRoute retain the candidate. TryShortcut returns an independent copy
+even when all four slots are occupied. For a speed search, keep the shortest
+returned Steps separately and confirm them in a dedicated journal before saving.
+Each trial is bounded by 512 steps and one complete verification. Limit the
+number of edits at the caller and pass a cancellation token for long runs.
+The objective here is elapsed fields only. Evaluate score and other constraints
+separately before promoting a route for a different objective.
+
+### Continuous speed optimization
+
+Call PracticeJournal.OptimizeSpeed with a budget of 1 to 256 edit attempts.
+Each batch first replays the fastest seed from the exact origin. A missing
+seed, wrong anchor or failed seed check returns null. Verification must
+reset its private emulator on the origin and cache snapshots at each exact
+boundary for probe. The TryShortcut callback contract applies to each edit.
+
+The search first tries deleting individual moves from the end back, then
+shortening moves, borrowing controls from confirmed routes and trimming one
+field. Every strictly faster full replay immediately becomes the next source
+and restarts the scan. The separate record leaves the four donor slots intact.
+Exhausted means this finite scan is complete, not that the route is optimal.
+A new donor or changed donor eligibility restarts the scan.
+
+Save after each batch, and after cancellation if progress should survive.
+Load restores the record and next edit from journal v4. A cancelled edit
+is retried. A returned SpeedRecord is a deep copy for inspection and private
+verification only. Even after loading, never dispatch it to a live game on
+the strength of its saved fields alone. Speed does not constrain score or lives.

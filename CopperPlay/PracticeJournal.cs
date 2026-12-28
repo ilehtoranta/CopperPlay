@@ -19,7 +19,7 @@ public sealed partial class PracticeJournal
     const int SkillLimit=128, LossLimit=64, MaxBytes=8*1024*1024;
     sealed record Lesson(string Start,string End,byte[][] Context,InputSegment[] Move);
     sealed record Archive(int Version,string Scope,string Objective,PracticePoint Origin,
-        int Step,int Margin,Lesson[] Skills,PracticePoint[][] Losses,Match[]? Pairs=null);
+        int Step,int Margin,Lesson[] Skills,PracticePoint[][] Losses,Match[]? Pairs=null,Winner[]? Routes=null,SearchState? Speed=null);
 
     readonly string scope,objective;
     readonly PracticePoint origin;
@@ -139,8 +139,8 @@ public sealed partial class PracticeJournal
 
     public void Save(string file)
     {
-        var data=JsonSerializer.SerializeToUtf8Bytes(new Archive(2,scope,objective,origin,step,margin,
-            skills.ToArray(),losses.ToArray(),pairs.ToArray()));
+        var data=JsonSerializer.SerializeToUtf8Bytes(new Archive(4,scope,objective,origin,step,margin,
+            skills.ToArray(),losses.ToArray(),pairs.ToArray(),winners.ToArray(),speed));
         if(data.Length>MaxBytes) throw new InvalidDataException("Practice file too large.");
         string target=Path.GetFullPath(file), temp=target+"."+Guid.NewGuid().ToString("N")+".tmp";
         var created=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None);
@@ -168,7 +168,10 @@ public sealed partial class PracticeJournal
         Archive? a;
         try { a=JsonSerializer.Deserialize<Archive>(data); }
         catch(JsonException error) { throw new InvalidDataException("Unreadable practice file.",error); }
-        if(a==null || a.Version is not (1 or 2) || a.Scope!=scope || a.Objective!=objective || a.Origin!=origin ||
+        if(a==null || a.Version is not (1 or 2 or 3 or 4) ||
+            (a.Speed!=null && (a.Version!=4 || !ValidRoute(a.Speed.Best) || a.Speed.Next is <0 or >3584)) ||
+            (a.Version<3 ? a.Routes!=null : a.Routes is not {Length:<=4} ||
+                a.Routes.Any(x=>x==null || !ValidRoute(x.Steps) || x.Confirmations is <0 or >1000000)) || a.Scope!=scope || a.Objective!=objective || a.Origin!=origin ||
             (a.Version==1 ? a.Pairs!=null : a.Pairs is not {Length:<=PairLimit} ||
                 a.Pairs.Any(x=>!ValidMatch(x)) ||
                 a.Pairs.Where((x,i)=>a.Pairs.Take(i).Any(y=>Duplicate(x,y))).Any()) ||
@@ -179,6 +182,8 @@ public sealed partial class PracticeJournal
             a.Losses.Any(p=>!ValidPath(p) || p.Length<2) ||
             a.Losses.DistinctBy(p=>p[^1].Anchor).Count()!=a.Losses.Length)
             throw new InvalidDataException("Invalid or incompatible practice file.");
+        speed=a.Speed;
+        winners.Clear(); winners.AddRange(a.Routes??[]);
         pairs.Clear(); pairs.AddRange(a.Pairs??[]);
         skills.Clear(); skills.AddRange(a.Skills);
         losses.Clear(); losses.AddRange(a.Losses);

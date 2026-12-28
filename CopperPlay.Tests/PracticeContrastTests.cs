@@ -87,8 +87,10 @@ public sealed class PracticeContrastTests
         Assert.Equal(0,book.ContrastCount);
     }
 
-    [Fact]
-    public void VersionOneLoadsAndPairedEvidenceSurvivesUpgrade()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void OlderJournalLoadsAndPairedEvidenceSurvivesUpgrade(int version)
     {
         var book=Journal();
         var file=System.IO.Path.GetTempFileName();
@@ -96,8 +98,9 @@ public sealed class PracticeContrastTests
         {
             book.Save(file);
             var old=System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!.AsObject();
-            old.Remove("Pairs");
-            old["Version"]=1;
+            old.Remove("Routes");
+            if(version==1) old.Remove("Pairs");
+            old["Version"]=version;
             File.WriteAllText(file,old.ToJsonString());
             book.Load(file);
             Assert.True(Pair(book,3));

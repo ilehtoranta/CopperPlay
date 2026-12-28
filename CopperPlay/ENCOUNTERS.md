@@ -1137,6 +1137,7 @@ includes unsuccessful attempts. The winner excludes trailing recovery
 fields but retains pauses between inputs. Verifying objective completion
 still requires independent evidence.
 
+
 ### Practising uncertain control transitions
 
 Call `ContrastTransfer.PracticeTransitions(target, times, prefix, budget, sample)`
@@ -1254,6 +1255,7 @@ forecasts. Only the actual checkpoint observation updates the learner.
 These trials cannot establish that the altered field has no effect of
 its own. Agreement between the two neighbouring timings also cannot
 rule out an isolated response between them.
+
 
 When several shifts of one edge are equally close and have the same
 priority, the learner tests the one that gives a larger share of active
@@ -1496,3 +1498,259 @@ Only a confirmed improvement records its accepted edits and both outcomes.
 On reuse, rerun the accepted edits against the saved reference and require
 `Reproduced` before using any input. The host owns atomic writes, validation
 of stored data and the limit on how far a practice replay can advance.
+
+### Sampling integrity
+
+The sampler receives private copies of the input plan and observation times.
+Return observations at exactly those times from the same starting checkpoint.
+A missing result or a modification to either request is counted against the
+trial budget as unknown and supplies no evidence. The host remains responsible
+for verifying the checkpoint and the inputs actually executed.
+
+### Delayed credit at a checkpoint
+
+Use a separate `ContinuationPractice` for each exact planning boundary, objective
+and observation horizon. Restore that checkpoint privately. Fingerprint each
+candidate and suffix from the complete timed inputs, including neutral spans.
+Pass candidates in immediate preference order. Include the actual decision
+and alternatives. The host can revisit earlier decisions from latest to
+earliest after either a success or a failure, keeping the remaining inputs
+fixed within each comparison. Never splice in a state from the other branch.
+
+`Reconsider` requests only missing or uncertain trials, stopping before a
+partial comparison would exceed the replay budget. The host must verify the
+start, run the action and continuation consecutively and return full state
+identities at both boundaries. Report risk across the entire trial. A missing
+observation is unknown. A confirmed loss cannot count as progress. Pass null
+for progress when risk is unknown or lost. The session holds up to 256 trials.
+It is single-threaded. Discard it on a goal, input mapping or simulator change.
+
+`Rank` compares the same suffixes at the same horizon. It prefers more safe
+measured outcomes, then fewer losses, then paired wins minus defeats and
+finally advances. Ties preserve the host preference. Unmatched observations
+do not vote. Counts describe the chosen probes, not success probabilities.
+Inspect the counts before choosing. If no candidate has a safe measured
+continuation, gather more evidence or fall back to the host recovery policy.
+The ranking never authorizes replay or proves completion. Verify the actual
+state and reassess the next decision before applying further input.
+
+### Adaptive continuation planning
+
+Call `AdaptiveContinuation.Plan` with an exact live boundary, legal simultaneous
+digital inputs, one to eight stage lengths (4–120 fields each), a search width
+of 2–8, and a total simulated-field budget. A variation index rotates the
+action menu across practice attempts. An optional first macro can carry a
+previously successful suggestion from the same checkpoint and objective.
+The planner generates alternatives itself, including a neutral comparison.
+
+The host owns the isolated snapshots. For each callback, restore the requested
+snapshot, apply exactly the supplied macro, and keep the resulting snapshot
+available for later probes. Return the actual start and end identities, risk
+for the whole segment, an absolute objective value (higher is better), and
+whether the observed result is stable. Calibrate the lead margin in those
+same units. A stable leader with sufficient separation stops the search early.
+Otherwise, the surviving branches receive a common newly generated continuation
+until they separate or a complete additional wave no longer fits. Unknown
+and losing branches cannot win. A losing continuation does not establish that
+every other possible continuation would fail.
+
+A null result requires a host recovery decision. A budget or depth limit can
+return a provisional choice without evidence of stability. Apply only the
+first macro after rechecking the live anchor. Verify the actual endpoint
+against Expected, discard speculative state on drift, and plan again. Neither
+a stale hint nor a simulated endpoint is a completion certificate.
+
+### Remembering practiced moves and delayed losses
+
+Use one `PracticeJournal` per game configuration, objective and practice origin.
+Supply separate fingerprints for the edition/control configuration and objective.
+Keep the same time units, normalized progress scale and observation cadence.
+The origin is an exact checkpoint. A host should choose its own trusted private
+file per scope and use one writer. Load only a previously saved file.
+
+1. Before acting, pass the verified path ending at the current planning boundary
+   and three recent CourseFrames to `Plan`. Exact matches take priority.
+   Similar moving views can seed a fresh simulation when no competing movement
+   has comparable support. A warning disables approximate suggestions.
+2. Execute only after the usual live boundary and control checks. Verify
+   the actual endpoint against the expected state. Keep a copy of the pre-action
+   frames, original plan and the actual start and end for later assessment.
+3. Call `Observe` with that decision and the confirmed path including both
+   endpoints. Credit a safe advance only once the confirmation margin has
+   elapsed. Unknown observations cannot teach a move. Report a verified loss
+   even when notification arrives later. The margin estimates the time
+   between the last actionable point and loss notification.
+4. Save after learning. The versioned file retains up to 128 movements
+   and 64 distinct loss paths, with at most 512 points per path. Loading
+   validates the archive before replacing the current journal. Save uses
+   a flushed sibling file and replacement. No raw frames or emulator snapshots
+   are stored. Keep the file private as it contains inputs and state identities.
+
+Two independent terminal identities supporting the same recent progress
+pattern can trigger a warning. A guarded search must cover the estimated
+lead plus the notification margin, even when a short probe appears stable.
+If the budget or stage schedule is insufficient, Plan can return a null
+decision. The advisory restart index refers to the current verified path.
+Never substitute a historical state on visual similarity. A loss in the
+exposure window withdraws an affected hint, without banning the action.
+These observations do not establish causality or guarantee future safety.
+
+### Comparing survival and loss
+
+Use `PracticeJournal.Compare` after two verified, isolated simulations from
+the same full checkpoint and revision. Change one timed macro. Run the same
+subsequent controls for the same duration on each resulting state. Supply
+a scope fingerprint of the complete timed suffix, including neutral spans.
+The host must verify the input trace and outcome across the whole interval.
+If a visible loss notification may still be pending, extend both simulations
+or report Unknown. Matching labels or moving pictures alone cannot establish
+a controlled comparison.
+
+Only a safe result paired with a confirmed loss supplies a preference. Repeated
+copies of the same experiment cannot add support. The journal stores up to
+64 pairs. Version 2 reads version 1 archives with no prior comparisons.
+A preference applies at the original state or, with support from at least
+two distinct starting states, as a probe in similar visual contexts.
+A reversal under a different suffix removes the unconditional preference.
+Conflicting alternatives yield no contrast suggestion. ContrastSupport reports
+the supporting comparisons. A preference does not cancel a danger warning
+or override an unsafe result in the current simulation.
+
+To preserve an intermediate success, call Observe with the verified path
+through a healthy confirmation point after the move. Check sustained progress
+and allow the notification margin before labeling the section safe. A later
+loss can then be recorded with the longer path. Exclude ambiguous sections
+near the terminal animation. Keep passive follow-up separate from active play.
+
+### Optimizing safe progress
+
+Call `PracticeJournal.PlanProgress` when the host can measure objective
+progress independently of score. Existing `Plan` calls keep their original
+value-based ranking. Use the same signed integer scale for the verified
+path's `PracticePoint.Height` and every private `HorizonSample.Progress`.
+Higher values must consistently mean closer to the objective. For example,
+use verified checkpoints reached, distance along a route, or constraints
+satisfied. Use a new journal scope when the objective or its scale changes.
+A region change resets the stall comparison. The progress scale must remain
+comparable across any region transition inside a probe.
+
+```csharp
+var decision = journal.PlanProgress(start, path, recentFrames, legal,
+    stages: [60, 30, 30], width: 3, budget: 360,
+    minimumAdvance: 2, variation: attempt, simulate: Probe);
+if (decision.Plan is { } plan)
+{
+    // Recheck the live anchor, execute only plan.First and verify plan.Expected.
+    var measured = plan.Progress!;
+    // measured.Advanced describes the simulation. Observe the actual outcome separately.
+}
+```
+
+With a confirmation margin of 30 fields this schedule can compare three
+moves at 60 and 90 fields and, if necessary, again at 120 fields. The first
+stage is the move. Subsequent stages apply identical controls to surviving
+branches. The default `ProgressFollowup.Neutral` tests retention after release.
+Use `ProgressFollowup.Generated` for games where the player must keep acting.
+These controls run only in isolated simulations. Each probe must report risk
+over its entire segment. Missing progress, unknown risk or loss removes that
+branch. If the time budget cannot cover the required confirmation interval
+or a longer learned danger warning, the planner abstains.
+
+The planner compares the lowest reading in the trailing confirmation window,
+including the closest sample at or before its start. The lower bound applies
+only at sampled boundaries. This allows a setup move to pay off later while
+rejecting a last-instant spike as evidence of sustained progress. Rank by
+this retained reading, then stability and original candidate order. The
+ordinary Value field still needs to be finite but does not vote here.
+MinimumAdvance sets the meaningful gain and early-stop separation. With no
+advance, a safe hold or retreat can still win. Inspect `Progress.Advanced`
+before treating the result as progress. Never train a skill from a prediction.
+
+After two nominal steps without a net gain of MinimumAdvance in the same
+region, the planner spends the available lookahead and tries a different
+activation time when a candidate slot is free. It keeps the neutral reference
+and a recalled suggestion. A stall never relaxes risk or confirmation checks.
+
+For delayed loss notifications, set the optional `releaseCheck` to the required
+number of safe fields after the first move (0 disables extra checks, maximum
+960). Use it when releasing the controls is a meaningful fallback. The planner
+first ranks equally timed progress probes. It then tests the leader under
+neutral input, starting at its exact first endpoint. Already checked neutral
+spans count toward the requirement. A generated follow-up never counts toward
+a release check. Supply risk for the whole interval on each additional probe
+of up to 120 fields. These probes test safety only and need no Progress reading.
+
+A loss or unknown risk vetoes that choice. The next candidate must pass its
+own check in full. An accepted alternative reports `Stop == "release-veto"`.
+`ReleaseFields` counts the observed neutral interval, and `ReleaseVetoes`
+counts candidates rejected in this final check. The planner reserves room for
+one complete check before deepening a comparison. It returns no plan if no
+candidate qualifies within budget. For example, three 60-field moves with two
+30-field neutral follow-ups and a 120-field release check require at most
+3 × (60 + 120) = 540 fields. Include extra budget if generated follow-ups
+are used. Safety is conditional on the tested interval and controls. Replan
+after each live move and reassess danger before changing the controls.
+
+#### Shorter decisions on a plateau
+
+Call `ScheduleProgress` once per normal decision window when using neutral
+follow-ups. It may split the window into two equal parts after a stall. This
+changes how often the controller sees the real game. Both parts draw from
+the original budget. For example, with a 30-field margin, stages [60, 30, 30],
+width 3, a budget of 540 and a 120-field release check, each half gets stages
+[30, 30] and a budget of 270. The two decisions still cover 60 live fields.
+The scheduler keeps the original window if an equal split is impossible or
+each half cannot fund the confirmation probes and one complete release check.
+It accounts for the current danger warning. A new warning at the midpoint can
+still cause the next plan to abstain.
+
+```csharp
+var schedule = journal.ScheduleProgress(start, path, [60, 30, 30],
+    width: 3, budget: 540, minimumAdvance: 2, releaseCheck: 120);
+for (int i = 0; i < schedule.Decisions; i++)
+{
+    var decision = journal.PlanProgress(start, path, recentFrames, legal,
+        schedule.Stages, width: 3, budget: schedule.Budget, minimumAdvance: 2,
+        variation: attempt + i, simulate: Probe, releaseCheck: 120);
+    if (decision.Plan is not { } plan) break; // Delegate to the host recovery policy.
+    (start, path, recentFrames) = ExecuteAndVerify(start, plan.First, plan.Expected);
+}
+```
+
+Here ExecuteAndVerify is host code. It must check the live start, apply the
+first macro once, compare the actual endpoint with Expected, and return a
+fresh path and observations. Keep the nominal journal step unchanged across
+short decisions. For a known pause, allow time for both the interruption and
+delayed loss notification when setting releaseCheck. Pass the same value to
+scheduling and planning. Record the active result separately from any passive
+follow-up. No finite check guarantees survival beyond its endpoint.
+
+### Adaptive danger planning
+
+Use PracticeJournal.PlanAdaptive in place of PlanProgress for neutral follow-ups
+when a warning can exceed the normal schedule. The host still verifies the live
+anchor and expected endpoint. On a warning the planner reserves the longer of
+the required release check and the predicted danger lead plus notification
+margin (with at least a full margin after the move). It screens equally timed
+moves, then extends promising branches with neutral segments of up to 120 fields.
+Only complete safe trajectories with observed progress compete. If the ordinary
+planner abstains without a warning, remaining budget can fund a rotated escape
+menu. Stop reports danger or escape for these paths. A null result delegates
+recovery to the host and never establishes that waiting is safe. Keep calling
+Observe on confirmed intermediate advances as well as recording later losses.
+
+### Active reuse in PlanAdaptive
+
+Recall stays conservative. For simulation only, the adaptive planner can also
+try competing moves from confirmed lessons within a maximum three-frame
+descriptor distance of 24. Static or low-contrast views cannot trigger this
+broader lookup. An existing contrast recommendation takes precedence.
+At most two distinct legal proposals are screened, leaving a slot for a fresh
+candidate. The same field budget, warning horizon and neutral release check
+apply to both. The planner ranks completed safe traces by retained progress.
+A remembered move never transfers its old endpoint to a new state.
+
+SkillProbes counts remembered roots actually simulated, SkillVerified counts
+those with complete safe progress observations, and Stop "skill" identifies
+a selected remembered root. These counters do not imply successful execution.
+Check the observed join and delayed outcome before calling Observe.

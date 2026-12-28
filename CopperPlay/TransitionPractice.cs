@@ -37,8 +37,12 @@ public sealed partial class ContrastTransfer
         if(Read(target,times,prefix) is not {} p) return null;
         StateTrial Run(InputSegment[] plan,bool fresh)
         {
-            var path=(fresh ? freshSample! : sample)(TransitionPlans.Copy(plan),[..marks]);
+            var request=TransitionPlans.Copy(plan);
+            int[] requestedMarks=[..marks];
+            var path=(fresh ? freshSample! : sample)(request,requestedMarks);
             cancel.ThrowIfCancellationRequested();
+            if(path==null || !marks.AsSpan().SequenceEqual(requestedMarks) ||
+                !TransitionPlans.Unchanged(plan,request)) return new("unknown");
             return Observe(plan,marks,path);
         }
         return models.Practice(p.Code,p.Motion,p.Extrapolated,high,low,Confirmation,true,budget,available,
@@ -59,8 +63,12 @@ public sealed partial class StateTransfer
     {
         StateTrial Run(InputSegment[] plan,int fields,bool fresh)
         {
-            var probe=(fresh ? freshSample! : sample)(TransitionPlans.Copy(plan),Enumerable.Range(1,fields).ToArray());
+            var request=TransitionPlans.Copy(plan);
+            var requestedMarks=Enumerable.Range(1,fields).ToArray();
+            var probe=(fresh ? freshSample! : sample)(request,requestedMarks);
             cancel.ThrowIfCancellationRequested();
+            if(probe==null || !requestedMarks.SequenceEqual(Enumerable.Range(1,fields)) ||
+                !TransitionPlans.Unchanged(plan,request)) return new("unknown");
             return Observe(probe,plan);
         }
         return check.Practice(prefix,target,budget,available,freshBudget,freshSample!=null,Run,cancel);
@@ -88,6 +96,14 @@ internal static class TransitionPlans
 {
     internal static InputSegment[] Copy(InputSegment[] plan)=>
         plan.Select(s=>s with {Held=[..s.Held]}).ToArray();
+
+    // A sampler receives private copies. If it rewrites them, the returned
+    // measurements cannot be attributed to the requested experiment.
+    internal static bool Unchanged(InputSegment[] expected,InputSegment[] actual)=>
+        expected.Length==actual.Length && expected.Zip(actual).All(pair=>
+            pair.Second is {Held:not null} && pair.First.Fields==pair.Second.Fields &&
+            pair.First.X==pair.Second.X && pair.First.Y==pair.Second.Y &&
+            pair.First.Held.SequenceEqual(pair.Second.Held));
 
     // Shift just one edge at a time. Include offsets on both sides, plus
     // a control reversal with exactly the same active and neutral times.

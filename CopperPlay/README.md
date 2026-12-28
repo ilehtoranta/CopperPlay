@@ -476,6 +476,12 @@ whether the alternative is viable. It cannot certify route progress.
 
 ## Verified practice
 
+Use `PracticeJournal.PlanProgress` to rank safe actions by how much objective
+progress remains after a confirmation interval. The optional release check
+rejects delayed losses. With neutral follow-ups, `ScheduleProgress` can divide
+a stalled move into two fresh decisions within the same simulation budget.
+See the safe progress examples in `ENCOUNTERS.md` for the host requirements.
+
 Use one `PracticeSession` per uninterrupted training run. Derive a scope with
 `GameMemoryScope.Fingerprint` from the exact game, configuration, objective,
 origin and progress scale. Each `PracticePoint` carries a simulator digest,

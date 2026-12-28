@@ -4,9 +4,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>CopperPlay</PackageId>
-    <Version>0.6.0</Version>
-    <PackageVersion>0.6.0</PackageVersion>
-    <PackageReleaseNotes>Plan verified routes by objective, adapt strategies to visual feedback, retain scoped skills, discover control sequences and recover object tracks.</PackageReleaseNotes>
+    <Version>0.6.1</Version>
+    <PackageVersion>0.6.1</PackageVersion>
+    <PackageReleaseNotes>Adds feedback control, distance-based bend profiles, encounter tracking and predictive planning. Hosts can reuse verified lessons, compare control timing across different horizons and retain faster routes after replay verification.</PackageReleaseNotes>
     <PackageTags>simulation;planning;navigation;control;learning;games</PackageTags>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>

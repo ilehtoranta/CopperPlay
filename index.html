@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f6ee">
+  <meta name="description" content="CopperPlay is an experimental .NET 8 library for planning moves in games. See how it did in Rainbow Islands, Lemmings and Lotus Turbo Challenge 2.">
+  <title>CopperPlay – Game planning for .NET</title>
+  <link rel="canonical" href="https://ilehtoranta.github.io/CopperPlay/">
+  <link rel="icon" href="assets/copperplay.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script src="homepage.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap masthead">
+      <a class="brand" href="./"><img src="assets/copperplay.svg" width="38" height="38" alt="">CopperPlay</a>
+      <nav aria-label="Main">
+        <a href="#experiments">Experiments</a>
+        <a href="#get-started">Setup</a>
+        <a class="external" href="https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.6.1/CopperPlay/README.md">Docs</a>
+        <a class="github" href="https://github.com/ilehtoranta/CopperPlay">
+          <svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.23.41-2.81-.55-2.99-1.05-.1-.26-.53-1.05-.9-1.26-.31-.17-.76-.59-.01-.6.7-.01 1.2.65 1.37.92.8 1.35 2.08.97 2.59.74.07-.58.31-.97.56-1.19-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1 8 3.61c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" transform="translate(0 .3)"/>
+          </svg>
+          GitHub
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap" id="main">
+    <section class="intro" id="approach" aria-labelledby="name">
+      <div>
+        <h1 id="name"><img src="assets/wordmark.svg" width="456" height="72" alt="CopperPlay"></h1>
+        <p class="lead">An experimental .NET 8 library for planning moves in games.</p>
+        <p>Your emulator can try the same jump a few frames earlier or later. CopperPlay compares the results and remembers which inputs worked.</p>
+        <div class="command">
+          <code id="install">dotnet add package CopperPlay <span>--version 0.6.1</span></code>
+          <button type="button" id="copy" aria-label="Copy install command" title="Copy install command" hidden>
+            <svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <rect x="7" y="7" width="10" height="11" rx="1.5"/>
+              <path d="M4 13H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v1"/>
+            </svg>
+          </button>
+          <span role="status" id="feedback"></span>
+        </div>
+      </div>
+
+      <figure aria-label="Rainbow Islands replay screenshots">
+        <div class="titlebar">Rainbow Islands <span aria-hidden="true"></span> Amiga</div>
+        <div class="screen">
+          <img src="assets/rainbow-islands.png" width="960" height="540" alt="Round 1. The player jumps above a rainbow between two platforms." fetchpriority="high">
+          <img src="assets/rainbow-game-over.png" width="960" height="540" alt="Game over in Round 1 with 8,200 points." hidden>
+        </div>
+        <figcaption>
+          <a class="replay external" href="https://www.reddit.com/r/codex/comments/1ytg6j8/copperscreen_140_and_copperplay_teaching_ai_to/">Watch replay</a>
+          <div class="frames" hidden>
+            <button type="button" aria-label="Previous screenshot">←</button>
+            <span aria-live="polite" aria-atomic="true"><span id="position"></span><span class="sr-only" id="description"></span></span>
+            <button type="button" aria-label="Next screenshot">→</button>
+          </div>
+          <noscript><a href="assets/rainbow-game-over.png">Final frame</a></noscript>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section id="experiments" aria-labelledby="log">
+      <h2 id="log">Experiment log</h2>
+      <p>These games ran in <a href="https://ilehtoranta.github.io/CopperScreen/">CopperScreen</a>, an Amiga emulator.</p>
+      <table aria-labelledby="log">
+        <thead>
+          <tr><th scope="col">Game</th><th scope="col">Setup</th><th scope="col">Result</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row"><img src="assets/rainbow.svg" alt="" width="32" height="32">Rainbow Islands</th>
+            <td>Started with no saved moves</td>
+            <td>8,200 points. Lost all three lives in Round 1.</td>
+          </tr>
+          <tr>
+            <th scope="row"><img src="assets/rainbow.svg" alt="" width="32" height="32">Rainbow Islands</th>
+            <td>Practice from saved checkpoints</td>
+            <td>123,040 points. Ended at the castle wall in Round 4.</td>
+          </tr>
+          <tr>
+            <th scope="row"><img src="assets/umbrella.svg" alt="" width="32" height="32">Lemmings</th>
+            <td>Video, guide and checkpoints</td>
+            <td>Rescued all the lemmings on the first Fun level.</td>
+          </tr>
+          <tr>
+            <th scope="row"><img src="assets/car.svg" alt="" width="32" height="32">Lotus Turbo Challenge 2</th>
+            <td>Same bends at different speeds</td>
+            <td>Tested steering on individual bends. No full race yet.</td>
+          </tr>
+        </tbody>
+      </table>
+      <details>
+        <summary>How the two Rainbow Islands runs differed</summary>
+        <p>In the <a href="#approach">recorded run</a> on 25 December 2026, Astra played from scratch without human input. CopperScreen paused the game while Astra chose each move. The replay shows the verified inputs at normal game speed. The desktop setup at the start is illustrative.</p>
+        <p>The earlier practice runs used a different build, saved checkpoints and moves from previous attempts. We can’t tell from the two scores alone how much the saved moves helped.</p>
+      </details>
+    </section>
+
+    <section id="get-started" aria-labelledby="setup">
+      <h2 id="setup">Setup</h2>
+      <div class="setup">
+        <article>
+          <h3>In a .NET project</h3>
+          <p>Run the <a href="#install">install command</a> in your project directory to add <a href="https://www.nuget.org/packages/CopperPlay/0.6.1">CopperPlay from NuGet</a>. Your code supplies the possible moves, simulates each one and scores the outcome. The library runs locally and has no package dependencies.</p>
+          <p><a class="external" href="https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.6.1/CopperPlay/README.md#example">C# example</a>
+            <a class="external" href="https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.6.1/CopperPlay/NAVIGATION.md">Navigation notes</a></p>
+        </article>
+        <article>
+          <h3>In CopperScreen</h3>
+          <p>Open <strong>Help → Longplay</strong> to record a game, save a checkpoint or export a replay. Manual recording works offline. Optional AI modes use your OpenAI API key and may incur charges.</p>
+          <p><a class="external" href="https://github.com/ilehtoranta/CopperScreen/releases/tag/v1.4.0">CopperScreen 1.4.0</a>
+            <a class="external" href="https://github.com/ilehtoranta/CopperScreen/blob/v1.4.0/docs/AI_LONGPLAY.md">Longplay guide</a></p>
+        </article>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <span>Ilkka Lehtoranta · <a href="https://github.com/ilehtoranta/CopperPlay/blob/main/LICENSE">MIT license</a></span>
+    <span>Game artwork belongs to its respective owners.</span>
+    <a class="external" href="https://github.com/ilehtoranta/CopperPlay/issues">Report an issue</a>
+  </footer>
+</body>
+</html>

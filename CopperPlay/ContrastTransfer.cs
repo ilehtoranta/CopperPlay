@@ -18,7 +18,7 @@ public sealed partial class EncounterMemory
 
 // A paired forecast of two later indicator readings. These sparse samples
 // do not establish early-input causality and cannot create a ResponseState.
-public sealed class ContrastTransfer
+public sealed partial class ContrastTransfer
 {
     readonly StateModels models;
     readonly InputSegment high,low;
@@ -83,20 +83,8 @@ public sealed class ContrastTransfer
     // A neutral span advances time without being evidence for either hold.
     string? Code(InputSegment[] plan)
     {
-        char[] result=new char[Through];
-        int i=0;
-        foreach(var part in plan)
-        {
-            if(part is not {Fields:>0,Held:not null} || !DemonstrationPolicy.Movable(part)) return null;
-            char c=part.Held.Length==0 ? '-' : DemonstrationPolicy.Same(part,high) ? '1' :
-                DemonstrationPolicy.Same(part,low) ? '0' : '?';
-            if(c=='?') return null;
-            int n=Math.Min(Through-i,part.Fields);
-            Array.Fill(result,c,i,n);
-            i+=n;
-            if(i==Through) return result.All(v=>v=='-') ? null : new(result);
-        }
-        return null;
+        var code=TransitionPlans.Encode(plan,high,low,Through);
+        return code!=null && code.Any(c=>c!='-') ? code : null;
     }
 
     (string Code,double Motion,bool Extrapolated)? Read(InputSegment[] plan,int[] times,EncounterSample[] path)
@@ -157,6 +145,15 @@ public sealed class ContrastTransfer
            !times.AsSpan(0,marks.Length).SequenceEqual(marks) || Read(plan,times,path) is not {} p)
             return new("unknown");
         var forecast=models.Decide(p.Code,p.Motion,p.Extrapolated);
+        if(Reading(path) is not bool lower) return new("unknown");
+        var frames=Frames(path);
+        if(models.Duplicate(p.Code,lower,frames) is {} status) return new(status);
+        models.Add(new(p.Code,p.Motion,lower,frames));
+        return forecast with {Status="measured",ActualLower=lower};
+    }
+
+    bool? Reading(EncounterSample[] path)
+    {
         bool Fits(double[] readings)
         {
             for(int i=0;i<2;i++)
@@ -167,10 +164,6 @@ public sealed class ContrastTransfer
             return true;
         }
         bool lower=Fits(lowerReadings);
-        if(lower==Fits(upperReadings)) return new("unknown");
-        var frames=Frames(path);
-        if(models.Duplicate(p.Code,lower,frames) is {} status) return new(status);
-        models.Add(new(p.Code,p.Motion,lower,frames));
-        return forecast with {Status="measured",ActualLower=lower};
+        return lower==Fits(upperReadings) ? null : lower;
     }
 }

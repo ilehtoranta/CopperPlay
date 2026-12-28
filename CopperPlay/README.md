@@ -3,11 +3,11 @@
 CopperPlay is a .NET 8 class library for deterministic planning in simulation hosts.
 It has no package or project dependencies. The host owns the simulator, actions,
 observations, scoring and any final commit. The DLL performs no file, network,
-emulator or remote model operations. See [Learning navigation](https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.6.0/CopperPlay/NAVIGATION.md) for the local sensory model and offline evaluation.
+emulator or remote model operations. See [Learning navigation](https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.6.1/CopperPlay/NAVIGATION.md) for the local sensory model and offline evaluation.
 
-See [cold search and outcome recognition](https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.6.0/ColdSearch.md) for the experimental replay workflow.
+See [cold search and outcome recognition](https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.6.1/ColdSearch.md) for the experimental replay workflow.
 
-See [encounter learning](https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.6.0/CopperPlay/ENCOUNTERS.md) for the limits of object attribution.
+See [encounter learning](https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.6.1/CopperPlay/ENCOUNTERS.md) for the limits of object attribution.
 
 ## Build and reference
 
@@ -21,7 +21,7 @@ dotnet test CopperPlay.Tests/CopperPlay.Tests.csproj -c Release
 The test project uses .NET 10. Hosts can reference the packed .NET 8 library with an exact version.
 
 ~~~xml
-<ItemGroup><PackageReference Include="CopperPlay" Version="[0.6.0]" /></ItemGroup>
+<ItemGroup><PackageReference Include="CopperPlay" Version="[0.6.1]" /></ItemGroup>
 ~~~
 
 ## Example
@@ -475,6 +475,12 @@ the planner gives that branch a one-decision preference. This tests
 whether the alternative is viable. It cannot certify route progress.
 
 ## Verified practice
+
+Use `PracticeJournal.PlanProgress` to rank safe actions by how much objective
+progress remains after a confirmation interval. The optional release check
+rejects delayed losses. With neutral follow-ups, `ScheduleProgress` can divide
+a stalled move into two fresh decisions within the same simulation budget.
+See the safe progress examples in `ENCOUNTERS.md` for the host requirements.
 
 Use one `PracticeSession` per uninterrupted training run. Derive a scope with
 `GameMemoryScope.Fingerprint` from the exact game, configuration, objective,

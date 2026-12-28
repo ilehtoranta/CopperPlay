@@ -154,10 +154,13 @@ internal sealed partial class StateModels(bool visual)
     {
         var (best,average)=Fit(code,motion);
         var borrowed=Borrow(code,motion,average,extrapolated);
+        bool needTiming=best==null && borrowed==null;
+        var window=ExtendedWindow(code) ?? (needTiming ? Window(code) : null);
         return new StateTrial("forecast",borrowed,best?.Lower(code,motion))
         {
             AveragedFallback=borrowed==null ? average?.Lower : null,
-            Timing=best==null && borrowed==null ? Timing(code,motion) : null
+            Window=window,
+            Timing=needTiming && window?.Lower==null ? Timing(code,motion) : null
         };
     }
 

@@ -4,6 +4,7 @@ Game-independent planning and control learning for .NET 8 hosts. The host suppli
 
 - [Library usage and search contracts](CopperPlay/README.md)
 - [Navigation, learning and evaluation](CopperPlay/NAVIGATION.md)
+- [Checkpoint planning](CopperPlay/README.md#checkpoint-planning) and [the optional Stryx emulator benchmark](benchmarks/Stryx/README.md)
 
 Use the .NET 10 SDK with .NET 8 targeting packs.
 

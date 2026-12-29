@@ -24,6 +24,77 @@ The test project uses .NET 10. Hosts can reference the packed .NET 8 library wit
 <ItemGroup><PackageReference Include="CopperPlay" Version="[0.6.1]" /></ItemGroup>
 ~~~
 
+## Checkpoint planning
+
+Use `CheckpointPlanner` when a host can restore an exact checkpoint and try
+several input timings locally. A model or human can propose one move, then
+`CheckpointTiming.Sweep` varies one hold without another model call.
+
+```csharp
+using CopperPlay;
+
+// scope identifies the exact starting state, simulator, controls and recognizer.
+// Simulate restores the supplied node and returns a fresh CheckpointTrace.
+var planner = new CheckpointPlanner(scope, ["right","take","use"],
+    new("hall", []), initialPicture,
+    [new("get pass", null, ["pass"]), new("enter", "vault", [])], tail: 10);
+var take = new CheckpointMove("get pass", [],
+    [new(["right"], 30, 0, 0), new(["take"], 6, 0, 0), new([], 10, 0, 0)]);
+var use = new CheckpointMove("enter", ["pass"],
+    [new(["use"], 6, 0, 0), new([], 10, 0, 0)]);
+var budget = new EpisodeLimits(64, 5000, 40, 4);
+while (planner.Step(budget, node => node.Stage == 0
+    ? CheckpointTiming.Sweep(take, 0, radius: 16, stride: 2)
+    : new[] { use }, Simulate))
+{
+    // Keep host checkpoints for accepted edges, indexed by planner.Count.
+}
+if (planner.Solution is int id)
+{
+    var steps = planner.Route(id); // inputs and expected pictures in order
+}
+```
+
+### Host contract
+
+* Supply a finite, local menu per node. The planner calls it again on later
+  steps. Cache remote proposals outside this loop. Each move ends with a
+  neutral observation segment of at least `tail` fields. Include settling time
+  before that segment if the effect takes time to appear.
+* Every simulation starts from the exact prefix identified by the parent ID.
+  Return its initial picture digest and a digest after every input segment.
+  Report the current place and complete set of observed facts immediately
+  before and after the tail. Return null for an unsafe, moving, ambiguous or
+  unrecognized reading. Define places finely enough to distinguish relevant
+  positions. Scrolling and model guesses alone are poor evidence.
+* A changed view must persist across the tail, with both pictures different
+  from the origin. The planner repeats the whole
+  move from its parent and requires matching pictures and facts. A host should
+  stage any new snapshot privately and keep it only if the step was accepted.
+  The root is ID 0. An accepted child's ID is the one-based attempt number.
+  Failed attempts leave gaps in `Map`. A changed view can be a detour.
+  Only satisfying the ordered goals advances the stage. Completed stages
+  stay completed even after spending an item. Require any still-needed
+  items explicitly on subsequent moves or goals.
+* `Map` lists verified nodes. `Save().Attempts` contains their incoming
+  edges and rejected experiments. `Suggestions(id)` offers moves previously
+  successful at the same place with the same facts. Trial results belong to
+  exact prefixes. Matching views only influence scheduling and suggestions.
+  A miss demotes that target in this context. Equivalent held inputs at
+  the same prefix are skipped even if relabeled or split across segments.
+* `EpisodeLimits` bounds recorded simulations (including replay), simulated
+  fields, attempts plus root, and accepted path depth. Both runs must fit
+  before a move starts. A miss costs one simulation. A step returns false
+  for a solution, exhausted menu or insufficient budget. Cancellation,
+  callback errors and replay divergence interrupt without recording a result.
+  Hosts remain responsible for external charges and any interrupted work.
+* Persist the trusted `CheckpointArchive` from `Save()` alongside host
+  snapshots. Use `Restore(scope, controls, initialPicture, archive)` to
+  rebuild search state and counters. The scope must cover the exact origin,
+  including any hidden state. An archive alone cannot restore the simulator.
+  Replay the returned route continuously and independently verify the final
+  criterion before committing. A solution only proves the supplied readings.
+
 ## Example
 
 ```csharp

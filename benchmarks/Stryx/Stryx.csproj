@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>CopperScreen.Benchmarks</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../CopperPlay/CopperPlay.csproj" />
+    <Reference Include="$(CopperScreenBin)/Copper*.dll" Exclude="$(CopperScreenBin)/CopperPlay.dll;$(CopperScreenBin)/CopperScreen.Benchmarks.dll" />
+    <Reference Include="$(CopperScreenBin)/Avalonia*.dll" />
+    <None Include="$(CopperScreenBin)/Presets/**/*" Link="Presets/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CheckHost" BeforeTargets="PrepareForBuild" Condition="!Exists('$(CopperScreenBin)/CopperScreen.dll')">
+    <Error Text="Set CopperScreenBin to the directory containing the host binaries and Presets." />
+  </Target>
+</Project>

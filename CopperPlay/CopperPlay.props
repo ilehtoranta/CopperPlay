@@ -1,5 +1,6 @@
 <Project>
   <PropertyGroup>
+    <CopperPlaySupportsCheckpointPlanner>true</CopperPlaySupportsCheckpointPlanner>
     <CopperPlaySupportsBendProfile>true</CopperPlaySupportsBendProfile>
     <CopperPlaySupportsFeedbackControl>true</CopperPlaySupportsFeedbackControl>
     <CopperPlaySupportsCrossHorizon>true</CopperPlaySupportsCrossHorizon>

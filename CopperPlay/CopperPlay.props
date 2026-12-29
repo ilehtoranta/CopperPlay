@@ -1,5 +1,6 @@
 <Project>
   <PropertyGroup>
+    <CopperPlaySupportsWorldCoverage>true</CopperPlaySupportsWorldCoverage>
     <CopperPlaySupportsCheckpointPlanner>true</CopperPlaySupportsCheckpointPlanner>
     <CopperPlaySupportsBendProfile>true</CopperPlaySupportsBendProfile>
     <CopperPlaySupportsFeedbackControl>true</CopperPlaySupportsFeedbackControl>

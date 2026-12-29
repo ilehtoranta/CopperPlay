@@ -95,6 +95,61 @@ if (planner.Solution is int id)
   Replay the returned route continuously and independently verify the final
   criterion before committing. A solution only proves the supplied readings.
 
+### Optional world mapping and exploration coverage
+
+Use `WorldCoverage` for games where a cropped viewport shows one stable
+2D world at a fixed scale. Keep using `Step` alone for menus, perspective
+views, strong parallax, wrapping worlds or games without useful scenery.
+The host opts in per area. Keep separate maps across cuts and teleports.
+Semantic memory records evidence about actions. This grid shares spatial
+observations across branches while keeping their facts and checkpoints separate.
+
+```csharp
+// Use the planner's scope. Include crop and observation settings in that scope.
+var world = new WorldCoverage(scope, "courtyard", width, height, cellSize: 24);
+world.Start(scope, 0, initialPicture, initialScene, initialFeet);
+// After an accepted checkpoint, supply the parent crop, closely spaced
+// intermediate crops and the child's crop. Skip descendants of failed links.
+bool mapped = world.Track(scope, parentId, child.Id, child.Picture,
+    samples, verifiedFeet);
+if (mapped)
+{
+    var possibleExits = world.Frontiers().ToArray();
+}
+// Project returns a candidate destination in pixels relative to the source
+// viewport, possibly outside it, or null when the outcome is unknown.
+planner.StepWithCoverage(budget, Menu, Simulate, world, Project);
+```
+
+* Each crop is a row-major `int[]` of identical dimensions, without fixed
+  borders or HUD. Automatic tracking requires at least 32 pixels per axis.
+  Supply enough samples to retain at least half the view on each axis
+  between samples. Tracking checks the parent raster, bidirectional camera
+  agreement and matching texture across the overlap. A false result adds
+  nothing. Retry with closer samples or start a separate map. Even strong
+  matches can drift or alias on repeating scenery.
+* If the host already uses `View.Align`, call
+  `world.Observe(scope, id, parentId, picture, view, verifiedFeet)` for each
+  aligned view, with a null parent for the root. Use a fresh map name on
+  alignment failure. Only anchors with saved raster digests support `Track`.
+* Each registered checkpoint credits one view to every cell the crop touches.
+  Intermediate samples only bridge motion. Supply a local player point for a
+  verified safe arrival, or null for camera evidence alone. `At(id, point)`
+  reports a cell's view and arrival counts. `Frontiers()` lists four-way
+  neighbors of reached cells without an arrival. Walls and hazards can be
+  among them. No path, item or goal is inferred.
+* `StepWithCoverage` favors less visited restarts. It breaks remaining
+  ties by sampling view counts at nine points across each viewport, even
+  without a player detector. The optional `Project` callback ranks projected
+  destinations after prior failures and goal priority. Unseen cells come
+  first, followed by seen but unvisited cells. Projections are ignored at
+  checkpoints without a verified arrival. Eligibility, budgets, replay
+  and goal checks are unchanged. Keep supplying the planner's exact node
+  IDs and picture digests. Register new anchors only after acceptance.
+* Persist `world.Save()` alongside the matching search and host snapshots.
+  `WorldCoverage.Restore(scope, mapName, archive)` rebuilds the grid from
+  trusted anchors. Store or regenerate the parent crops separately.
+
 ## Example
 
 ```csharp

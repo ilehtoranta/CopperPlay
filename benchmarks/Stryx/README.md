@@ -62,3 +62,39 @@ Lifeforce key discovery or whole-game completion. Timing alone can fail when
 the approach is wrong. In exploratory runs, varying the same rightward hold
 from later snapshots 4441 and 4445 failed to recover the dome. Rewinding to
 4437 preserved the stowed pistol and made the interaction reachable.
+
+## City mapping benchmark
+
+Use the same build with `--map` in place of `--video` and a fresh output
+directory. This runs the mapping benchmark on its own. It needs the node 0
+snapshot and the JSON ancestry of nodes 13432, 13947 and 3292. The benchmark
+replays each branch from the origin and checks every recorded action picture.
+It crops away the HUD and border and samples the original framebuffer every
+12 fields and at each checkpoint. CopperPlay registers the camera offsets
+without using player locations or expected route endpoints.
+
+| Branch endpoint | Camera X | Camera Y |
+|---|---:|---:|
+| 13432 | 166 | 96 |
+| 13947 | 2,784 | 152 |
+| 3292 | 320 | 176 |
+
+These are regression baselines in native raster pixels relative to the
+starting view. They are measured from the recorded routes. The check also
+requires all 79 distinct checkpoints, 631 cells in view and six distinct
+arrival cells after combining the branches. Cells span 36 × 36 native
+pixels. Seven hand-labeled player positions include two observations in
+one cell. The remaining checkpoints contribute only camera observations.
+The map cannot establish which neighboring cells are reachable.
+
+* `map.svg` shows the registered views, approximate player positions in
+  green and adjacent cells without confirmed arrivals in dashed yellow.
+  Point at a cell for counts. Moving sprites can repeat across the mosaic.
+* `map.json` contains the resumable map archive without images. The run
+  verifies that the same cells and frontiers survive a JSON round trip.
+* `coverage.json` contains the grid and 24 directed edges from arrival
+  cells toward neighbors with no recorded arrival.
+
+Keep the output private because the SVG embeds game imagery. This measures
+mapping of existing routes. No key search or automatic player recognition
+is involved.

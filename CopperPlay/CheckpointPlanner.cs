@@ -135,19 +135,45 @@ public sealed class CheckpointPlanner
     // or divergent run as a gameplay failure.
     public bool Step(EpisodeLimits limits,Func<CheckpointNode,IEnumerable<CheckpointMove>> propose,
         Func<int,InputSegment[],CheckpointTrace> simulate,CancellationToken cancel=default)
+        =>Advance(limits,propose,simulate,null,null,cancel);
+
+    // A projected destination is in the source viewport's coordinate system.
+    // It may change ordering, never eligibility, evidence or goal acceptance.
+    public bool StepWithCoverage(EpisodeLimits limits,Func<CheckpointNode,IEnumerable<CheckpointMove>> propose,
+        Func<int,InputSegment[],CheckpointTrace> simulate,WorldCoverage coverage,
+        Func<CheckpointNode,CheckpointMove,PixelPoint?>? destination=null,CancellationToken cancel=default)
+    {
+        if(coverage.Scope!=scope) throw new ArgumentException("Wrong coverage scope.");
+        return Advance(limits,propose,simulate,coverage,destination,cancel);
+    }
+
+    bool Advance(EpisodeLimits limits,Func<CheckpointNode,IEnumerable<CheckpointMove>> propose,
+        Func<int,InputSegment[],CheckpointTrace> simulate,WorldCoverage? coverage,
+        Func<CheckpointNode,CheckpointMove,PixelPoint?>? destination,CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
         if(Solution!=null || attempts.Count+1>=limits.Nodes || limits.Transitions<2 ||
             Simulations>limits.Transitions-2 || Fields>=limits.Fields) return false;
         // Periodic exploration gives earlier forks a chance even after a milestone.
         bool explore=Count%5==4;
+        int Pressure(CheckpointNode n)=>coverage?.VisitCount(n)??1;
         foreach(var n in nodes.Values.Where(n=>n.Depth<limits.Depth)
             .OrderByDescending(n=>explore ? 0 : n.Stage)
+            .ThenBy(n=>explore ? Pressure(n) : 0)
             .ThenBy(n=>visits.GetValueOrDefault(Key(n.View)))
-            .ThenBy(n=>tried[n.Id].Count).ThenBy(n=>n.Id))
+            .ThenBy(n=>explore ? 0 : Pressure(n))
+            .ThenBy(n=>tried[n.Id].Count)
+            .ThenBy(n=>coverage?.Exposure(n.Id)??0).ThenBy(n=>n.Id))
         {
             cancel.ThrowIfCancellationRequested();
             var view=Key(n.View);
+            int Cost(CheckpointMove m)
+            {
+                if(destination==null || coverage?.VisitCount(n)==null ||
+                    destination(Copy(n),Copy(m)) is not {} point) return 0;
+                var cell=coverage.At(n.Id,point);
+                return cell.Visits>0 ? cell.Visits : cell.Views==0 ? -2 : -1;
+            }
             var move=propose(Copy(n)).Where(m=>
             {
                 cancel.ThrowIfCancellationRequested();
@@ -155,7 +181,8 @@ public sealed class CheckpointPlanner
                     m.Inputs.Sum(s=>s.Fields)<=(limits.Fields-Fields)/2 && !tried[n.Id].Contains(Key(m.Inputs));
             })
                 .OrderBy(m=>failures.GetValueOrDefault((view,m.Target)))
-                .ThenByDescending(m=>m.Target==goals[n.Stage].Name).FirstOrDefault();
+                .ThenByDescending(m=>m.Target==goals[n.Stage].Name)
+                .ThenBy(Cost).FirstOrDefault();
             if(move==null) continue;
             var plan=Copy(move);
             CheckpointTrace Run()

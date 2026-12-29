@@ -147,9 +147,29 @@ public sealed class CheckpointPlanner
         return Advance(limits,propose,simulate,coverage,destination,cancel);
     }
 
+    // The host may use the selected mode to offer specialized candidates.
+    // Missing or exhausted menus fall back to ordinary proposals. Only
+    // replay-verified new views or goal advances count as productive.
+    public bool StepAdaptive(EpisodeLimits limits,
+        Func<CheckpointNode,ExplorationMode,IEnumerable<CheckpointMove>> propose,
+        Func<int,InputSegment[],CheckpointTrace> simulate,AdaptiveExploration policy,
+        WorldCoverage? coverage=null,Func<CheckpointNode,CheckpointMove,PixelPoint?>? destination=null,
+        CancellationToken cancel=default)
+    {
+        if(policy.Scope!=scope || coverage!=null && (coverage.Scope!=scope ||
+            coverage.Width!=policy.Width || coverage.Height!=policy.Height))
+            throw new ArgumentException("Mismatched exploration scope or scene.");
+        var mode=policy.Mode;
+        if(Advance(limits,n=>propose(n,mode),simulate,
+            mode==ExplorationMode.Spatial ? coverage : null,destination,cancel,policy,mode)) return true;
+        return mode!=ExplorationMode.Fallback && Advance(limits,n=>propose(n,ExplorationMode.Fallback),
+            simulate,null,null,cancel,policy);
+    }
+
     bool Advance(EpisodeLimits limits,Func<CheckpointNode,IEnumerable<CheckpointMove>> propose,
         Func<int,InputSegment[],CheckpointTrace> simulate,WorldCoverage? coverage,
-        Func<CheckpointNode,CheckpointMove,PixelPoint?>? destination,CancellationToken cancel)
+        Func<CheckpointNode,CheckpointMove,PixelPoint?>? destination,CancellationToken cancel,
+        AdaptiveExploration? policy=null,ExplorationMode mode=ExplorationMode.Fallback)
     {
         cancel.ThrowIfCancellationRequested();
         if(Solution!=null || attempts.Count+1>=limits.Nodes || limits.Transitions<2 ||
@@ -157,8 +177,15 @@ public sealed class CheckpointPlanner
         // Periodic exploration gives earlier forks a chance even after a milestone.
         bool explore=Count%5==4;
         int Pressure(CheckpointNode n)=>coverage?.VisitCount(n)??1;
+        // A puzzle may present the same inventory or switch configuration
+        // at many places. Share restart pressure without merging the nodes.
+        static string Facts(CheckpointNode n)=>string.Concat(n.View.Facts.Select(Encode));
+        var stateTrials=mode==ExplorationMode.State
+            ? nodes.Values.GroupBy(Facts).ToDictionary(g=>g.Key,g=>g.Sum(n=>tried[n.Id].Count))
+            : null;
         foreach(var n in nodes.Values.Where(n=>n.Depth<limits.Depth)
             .OrderByDescending(n=>explore ? 0 : n.Stage)
+            .ThenBy(n=>stateTrials==null ? 0 : stateTrials[Facts(n)])
             .ThenBy(n=>explore ? Pressure(n) : 0)
             .ThenBy(n=>visits.GetValueOrDefault(Key(n.View)))
             .ThenBy(n=>explore ? 0 : Pressure(n))
@@ -182,7 +209,8 @@ public sealed class CheckpointPlanner
             })
                 .OrderBy(m=>failures.GetValueOrDefault((view,m.Target)))
                 .ThenByDescending(m=>m.Target==goals[n.Stage].Name)
-                .ThenBy(Cost).FirstOrDefault();
+                .ThenBy(Cost)
+                .ThenBy(m=>explore ? 0 : policy?.Cost(mode,m.Target)??0).FirstOrDefault();
             if(move==null) continue;
             var plan=Copy(move);
             CheckpointTrace Run()
@@ -197,6 +225,13 @@ public sealed class CheckpointPlanner
             var first=Run();
             var replay=Changed(n,first) ? Run() : null;
             Record(n,plan,first,replay);
+            if(policy!=null)
+            {
+                bool novel=nodes.TryGetValue(Count,out var child) && (child.Stage>n.Stage ||
+                    !nodes.Values.Any(other=>other.Id!=child.Id && other.View.Place==child.View.Place &&
+                        other.View.Facts.SequenceEqual(child.View.Facts)));
+                policy.Record(mode,plan.Target,novel);
+            }
             return true;
         }
         return false;

@@ -95,6 +95,60 @@ if (planner.Solution is int id)
   Replay the returned route continuously and independently verify the final
   criterion before committing. A solution only proves the supplied readings.
 
+### Automatic exploration selection
+
+Use `AdaptiveExploration` when the host can compare a private input trial
+with a release-all trial of the same duration from the same exact prefix.
+It chooses a search strategy from observed responses. No game name or genre
+is needed. The existing `StrategySelector` still handles opening-screen
+policy in `ScreenSession`. The two can be used independently.
+
+```csharp
+// Create once per continuous area. Use the planner's exact scope and crop.
+var policy = new AdaptiveExploration(scope, width, height);
+// Repeat at distinct checkpoints. Origin identifies the full simulator prefix.
+policy.Observe(scope, before,
+    new(origin, fields, releasedScene, stableIdleView),
+    new(origin, fields, inputScene, stableInputView));
+
+// Menu can ignore mode and return the normal candidates. Specialized
+// proposals can also use mode to choose an existing control policy.
+bool tried = planner.StepAdaptive(budget, (node, mode) => Menu(node, mode),
+    Simulate, policy, coverage: world, destination: Project);
+```
+
+Supply equally sized, fixed, row-major scene crops at least 32 × 32.
+Exclude the HUD. Use a consistent sampling interval long enough for an
+input to act. Pass null for both optional stable views unless the facts
+are reliable after a neutral tail. Keep timers, scores and animation out
+of these fact sets. The host owns and budgets preview trials separately.
+Selection performs no simulations. The optional world and destination
+arguments only influence spatial searches.
+
+| Mode | Evidence | Effect on checkpoint search |
+|---|---|---|
+| Spatial | Input changes camera translation, with agreement between all three views | Uses shared world coverage when supplied |
+| Course | A broad response shifts a corridor tracked by `CourseTracking` relative to release | Favors maneuvers that previously reached new views or advanced goals |
+| Encounter | Local input responses at different screen positions amid autonomous motion | Favors less tried encounter targets |
+| State | Persistent fact sets differ between the paired outcomes | Shares trial counts across places with the same facts and favors less tried interactions |
+| Fallback | Weak, conflicting, stale or unproductive evidence | Uses ordinary checkpoint planning |
+
+Use consistent `CheckpointMove.Target` names for maneuvers, encounters
+or interactions. The planner still checks prerequisites, failed targets,
+goal priority, budget and replay. A specialized menu with no eligible
+candidates falls back to the ordinary menu. Supply that menu when called
+with `Fallback`. Mode selection alone cannot identify a target, confirm a
+hit, generate controls or prove progress.
+
+The last six distinct origins supply one vote each. A mode needs three
+votes, a lead of two over any competitor and support from one of the last
+two probes. Repeated trials at one retained origin cannot add support.
+After three consecutive attempts without a new verified view or goal
+advance, the planner tries two ordinary steps. It keeps twelve recent
+outcomes. Persist `policy.Save()` alongside the planner and restore with
+`AdaptiveExploration.Restore(scope, archive)`. Start fresh at cuts or
+changes in observation settings. Use plain `Step` without paired probes.
+
 ### Optional world mapping and exploration coverage
 
 Use `WorldCoverage` for games where a cropped viewport shows one stable

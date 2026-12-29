@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Magic Woods · CopperPlay AutoMapper</title>
+<style>
+*{box-sizing:border-box}body{background:#0e151f;color:#eef5ff;font:15px system-ui;margin:0 auto;width:min(96%,1800px)}
+header,nav,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{margin:28px 0 18px}h1{font-size:clamp(23px,3vw,40px);margin:4px 0;letter-spacing:-.04em}
+small{font:600 12px monospace;letter-spacing:.1em;color:#69e5bd}
+.stats{display:flex;gap:30px;color:#a6bad1}.stats b{font-size:24px;color:white;display:block}
+nav,.row{background:#1b2939;padding:12px 16px}nav{border-radius:14px 14px 0 0}.row{border-radius:0 0 14px 14px}
+button,select{background:#324559;border:1px solid #53677d;color:white;padding:7px 12px;border-radius:6px;cursor:pointer;font:inherit}
+button:hover{background:#465c76}input{accent-color:#69e5bd;vertical-align:middle}input[type=range]{flex:1;min-width:120px}
+canvas{display:block;width:100%;height:clamp(330px,55vh,900px);cursor:grab;touch-action:none}canvas:active{cursor:grabbing}
+output{color:#7aebc8;font:14px monospace}footer,p{color:#a7bad0;font-size:14px;line-height:1.55}a{color:#83d6ff}
+</style>
+<header><div><small>COPPERPLAY / AUTOMAPPER</small><h1>Superfrog · Magic Woods 1–1</h1></div>
+<div class="stats"><div><b>@@COVERAGE@@%</b>of map seen</div><div><b>@@MATCHES@@</b>exact matches</div><div><b>@@ERRORS@@</b>mismatches</div></div></header>
+<nav><div><button id="fit">Fit map</button> <button id="minus" aria-label="Zoom out">−</button> <button id="plus" aria-label="Zoom in">+</button> <button id="focusCamera">Find camera</button></div>
+<label><input id="line" type="checkbox"> Camera path</label>
+<label id="itemControl" hidden><input id="items" type="checkbox" checked> Items</label>
+<label><input id="follow" type="checkbox"> Follow frame</label><output id="zoom"></output></nav>
+<canvas id="view" aria-label="Stitched game views. Drag to pan and scroll to zoom."></canvas>
+<div class="row"><select id="run" aria-label="Session"><option value="tunnel">Lower tunnel</option><option value="play">Cliff passage and exit</option><option value="demo">Game demo</option></select>
+<button id="passage">Show passage</button>
+<input type="range" min="0" id="frame" aria-label="Sample index"><output id="position"></output></div>
+<footer><p>Drag to pan · Scroll to zoom · Move the slider to inspect a captured viewport.<br>The dotted background marks unseen terrain. The outlined box tracks the camera.</p>
+<p id="verify"></p></footer>
+<p id="directions"></p>
+<p id="catalog" hidden></p>
+<p>Comparison with <a href="https://dream17.abime.net/xtra_superfrog_map1-1.png">Dream17’s 4,800 × 1,344 level map</a> uses one fixed origin for all three sessions.
+Frames with insufficient unique scenery are excluded from the error count. Coverage measures camera visibility. The exit was still locked.</p>
+<script>
+const el=id=>document.getElementById(id),canvas=el("view"),g=canvas.getContext("2d"),im=new Image();
+const all=`@@CSV@@`.trim().split(/\r?\n/).slice(1).map(l=>l.split(","));
+const sites=`@@ITEMS@@`.split("\n").filter(Boolean).map(r=>r.split(","));
+const counters=[@@COUNTERS@@];
+all.forEach((row,i)=>row.push(counters[i]));
+el("itemControl").hidden=!sites.length;
+let data=[],x=0,y=0,z=1,w,h,drag;
+const point=r=>[+r[3]-(@@LEFT@@),+r[4]-(@@TOP@@)];
+function draw(){
+ if(!im.naturalWidth)return;
+ g.fillStyle="#101b29";g.fillRect(0,0,w,h);g.fillStyle="#2b3c4f";
+ for(let j=8;j<h;j+=18)for(let i=8;i<w;i+=18)g.fillRect(i,j,1.5,1.5);
+ g.imageSmoothingEnabled=z<1;g.drawImage(im,x,y,im.width*z,im.height*z);
+ if(el("line").checked){
+  g.beginPath();for(const r of data){if(!r[2])continue;let [a,b]=point(r);g.lineTo(x+(a+166)*z,y+(b+122)*z)}
+  g.strokeStyle="#162031";g.lineWidth=4;g.stroke();g.strokeStyle="#ffd067";g.lineWidth=2;g.stroke();
+ }
+ const r=data[+el("frame").value];let [a,b]=point(r);
+ if(r[2]){g.strokeStyle="#0d1b32";g.lineWidth=5;g.strokeRect(x+a*z,y+b*z,332*z,244*z);
+ g.strokeStyle="#77ffca";g.lineWidth=2;g.strokeRect(x+a*z,y+b*z,332*z,244*z)}
+ if(el("items").checked && sites.length){
+  for(const [run,u,v,kind,proof] of sites){
+   if(run!==r[0])continue;
+   g.beginPath();g.arc(x+(+u-(@@LEFT@@))*z,y+(+v-(@@TOP@@))*z,Math.min(7,Math.max(3,5*z)),0,2*Math.PI);
+   g.fillStyle=proof==="Counter"?"#38efae":kind==="Coin"?"#ffe05c":"#72caff";g.fill();
+   g.strokeStyle="#112331";g.lineWidth=1.5;g.stroke();
+  }
+ }
+ el("position").textContent="Field "+r[1]+(r[2]?"  ·  ("+r[3]+", "+r[4]+")":"  ·  Tracking lost");
+ if(r[10]>=0)el("position").textContent+="  ·  HUD "+r[10]+" left";
+ el("verify").textContent=r[7]?r[7]+" landmark votes · error ("+r[8]+", "+r[9]+") px":"Insufficient landmarks for comparison";
+ el("zoom").textContent=Math.round(z*100)+"%";
+}
+function fit(){w=canvas.clientWidth;h=canvas.clientHeight;let d=devicePixelRatio;canvas.width=w*d;canvas.height=h*d;g.scale(d,d);
+ z=Math.min((w-32)/im.width,(h-32)/im.height);x=(w-z*im.width)/2;y=(h-z*im.height)/2;draw()}
+function center(){let [a,b]=point(data[+el("frame").value]);x=w/2-(a+166)*z;y=h/2-(b+122)*z;draw()}
+function update(){if(el("follow").checked)center();else draw()}
+function select(){
+ const run=el("run").value;data=all.filter(r=>r[0]==run);
+ const known=sites.filter(r=>r[0]==run);
+ el("catalog").hidden=!known.length;
+ const start=data[0][10],end=data[data.length-1][10];
+ el("catalog").textContent="End of selected run · "+(start>=0&&end>=0?(start-end)+" coins by HUD · ":"")+
+ known.filter(r=>r[4]==="Counter").length+" counter-linked sites (green). Other coin (gold) and fruit (blue) locations are unconfirmed. The map includes earlier discoveries. Scrubbing updates the camera and HUD.";
+ el("passage").hidden=run=="demo";el("frame").max=data.length-1;
+ el("directions").textContent=run=="tunnel"?
+ "Lower tunnel · Drop off the spring platform on the right, jump left over the spikes and fall through the concealed floor. Run left to the spring under the starting logs.":
+ run=="play"?"Cliff passage · Run right into the cliff beyond the trees. The spring inside launches you to the upper path.":"The built-in demonstration follows a separate route.";
+ el("frame").value=run=="tunnel"?134:run=="play"?296:0;update();
+}
+el("passage").onclick=()=>{
+ select();const tunnel=el("run").value=="tunnel";
+ z=Math.min(w/(tunnel?1600:680),h/(tunnel?620:450));center();
+ if(tunnel){y+=170*z;draw()}
+};
+function scale(f,a=w/2,b=h/2){let t=Math.min(8,Math.max(.03,z*f));x=a-(a-x)*t/z;y=b-(b-y)*t/z;z=t;draw()}
+el("fit").onclick=fit;el("plus").onclick=()=>scale(1.35);el("minus").onclick=()=>scale(.74);
+el("run").onchange=select;el("frame").oninput=update;el("line").onchange=draw;el("follow").onchange=update;
+el("items").onchange=draw;
+el("focusCamera").onclick=()=>{z=Math.min(w/440,h/320);center()};
+canvas.onwheel=e=>{e.preventDefault();scale(e.deltaY<0?1.18:1/1.18,e.offsetX,e.offsetY)};
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX-x,e.clientY-y]};
+canvas.onpointermove=e=>{if(drag){x=e.clientX-drag[0];y=e.clientY-drag[1];draw()}};
+canvas.onlostpointercapture=()=>drag=null;
+select();im.onload=()=>{fit();window.onresize=fit};im.src="data:image/png;base64,@@IMAGE@@";
+</script></html>

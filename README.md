@@ -4,6 +4,7 @@ Game-independent planning and control learning for .NET 8 hosts. The host suppli
 
 - [Library usage and search contracts](CopperPlay/README.md)
 - [Navigation, learning and evaluation](CopperPlay/NAVIGATION.md)
+- [AutoMapper for scrolling games](tools/AutoMapper/README.md) and [the Superfrog 1–1 comparison](benchmarks/Superfrog/README.md)
 - [Checkpoint planning](CopperPlay/README.md#checkpoint-planning) and [the optional Stryx emulator benchmark](benchmarks/Stryx/README.md)
 
 Use the .NET 10 SDK with .NET 8 targeting packs.

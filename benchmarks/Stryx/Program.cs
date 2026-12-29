@@ -6,8 +6,8 @@ using CopperMod.Amiga.Lightweight;
 using CopperPlay;
 using CopperScreen;
 
-if(args.Length is not (4 or 5) || args.Length==5 && args[4] is not ("--video" or "--map"))
-    throw new ArgumentException("Expected campaign directory, Kickstart ROM, disk 2 zip, new output directory and optional --video or --map.");
+if(args.Length is not (4 or 5) || args.Length==5 && args[4] is not ("--video" or "--map" or "--objects"))
+    throw new ArgumentException("Expected campaign directory, Kickstart ROM, disk 2 zip, new output directory and optional --video, --map or --objects.");
 string output=Path.GetFullPath(args[3]);
 if(Directory.Exists(output)) throw new IOException("Use a fresh output directory.");
 Directory.CreateDirectory(output);
@@ -179,6 +179,8 @@ void VerifyFromCity(int id,ColdStep<InputSegment>[] route)
 
 if(args.Length==5 && args[4]=="--map")
     return MapBenchmark.Run(args[0],output,Snapshot(0),Restore,Picture);
+if(args.Length==5 && args[4]=="--objects")
+    return ObjectBenchmark.Run(output,Snapshot,Restore,Picture,Execute,m=>Icon(m));
 
 bool pickup=Run(3291,3292,"red-blue",60);
 bool pistol=Run(0,50,"pistol",25);

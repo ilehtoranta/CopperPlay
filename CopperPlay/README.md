@@ -204,6 +204,68 @@ planner.StepWithCoverage(budget, Menu, Simulate, world, Project);
   `WorldCoverage.Restore(scope, mapName, archive)` rebuilds the grid from
   trusted anchors. Store or regenerate the parent crops separately.
 
+### Object discovery and interaction learning
+
+`ObjectDiscovery.Find(scene, later, width)` groups neighboring uncommon
+colors into compact patches. Pass two separately captured, aligned crops
+without the HUD, using the same fixed pixel scale. A patch must match
+exactly in both. The result contains up to 32 candidates ranked by rarity,
+density and repetition. This can pick up signs, decoration and stationary
+characters. Common colors, animation, occlusion and changing lighting can
+hide real objects. Use this alongside `VisualMemory` for moving tracks.
+
+`ObjectStudy` associates candidates with checkpoints and tests which
+inputs affect them. Use a single continuous map per study. Keep the
+planner's exact scope, node IDs, controls, scene crop and tail length.
+Include the observation settings and inventory reader in the scope.
+
+```csharp
+var study = new ObjectStudy(scope, world.Map, width, height, controls, tail);
+var patches = study.Observe(scope, node, world.ViewAt(node.Id), scene, later);
+// Called for each patch. ApproachMenu offers feasible input sequences.
+// The segment index identifies the interaction to omit in the control run.
+IEnumerable<ObjectProbe> Menu(ObjectPatch patch) =>
+    ApproachMenu(patch).Select(move => new ObjectProbe(move, Segment: 1));
+
+while (!study.Suggestions(scope, node).Any() &&
+       study.Step(scope, node.Id, scene, experimentLimits, Menu, RunTrial)) { }
+planner.Step(searchLimits, n => study.Suggestions(scope, n).Concat(OrdinaryMenu(n)),
+    Simulate);
+```
+
+* Register each checkpoint once. `Sites` combines exact shape and world
+  position across branches. For a fixed room, supply a `View` with its
+  own map name and zero offset. Reset the study across unrelated areas.
+* Use `CheckpointTiming.Sweep` to vary an approach. The study tries
+  different controls before more timings of the same interaction. It
+  prefers a previously linked trigger for the same shape and facts on
+  ties. Whole routes are offered only at their original checkpoint.
+* `RunTrial` restores the exact node for every simulation and returns
+  `ObjectTrace` with the full checkpoint trace and two scene crops,
+  immediately before and after the neutral tail. Picture digests must
+  include the HUD. Report stable inventory or switch facts in both views.
+  Return null views for unsafe or unreliable readings. When names are
+  unknown, include a fact such as `"left-slot/" + ObjectDiscovery.Slot(icon, w)`
+  for each fixed icon crop, including its initial appearance. Exclude
+  counters, timers, damage flashes and other unrelated changes.
+* Each experiment runs the move and the same move with the selected
+  segment replaced by an equal-duration release. Both branches must
+  replay exactly. `EpisodeLimits` must allow depth one, the root plus
+  one node per experiment, and four runs including all fields for every
+  pair. Budget observation captures, interrupted runs and the planner
+  separately. Cancellation or divergence records no result.
+* A `Linked` result requires a stable fact change absent in the control.
+  The selected patch must remain visible there and be the only candidate
+  with a persistent localized change under input after camera registration.
+  A local change alone, multiple affected candidates or an unlocalized
+  inventory change cannot supply a route. An association can still be
+  misleading, for example when an interaction covers the object. Independently
+  check the meaning of the observed facts before claiming a goal.
+* `Trials` records attempted inputs, affected patches, and added and removed
+  facts. Keep the trusted `Save()` archive alongside the planner and restore
+  with `ObjectStudy.Restore(scope, mapName, controls, archive)`. Restore the
+  original crops from the host. The archive stores no images.
+
 ## Example
 
 ```csharp

@@ -84,7 +84,7 @@ public sealed class CheckpointPlanner
 
     // Canonicalize held sets and segment splits, preserving one-shot motion.
     // The target or model's description cannot turn a repeated input into a new one.
-    static string Key(InputSegment[] plan)
+    internal static string Key(InputSegment[] plan)
     {
         var result=new System.Text.StringBuilder();
         string? last=null;

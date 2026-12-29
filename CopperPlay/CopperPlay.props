@@ -1,5 +1,6 @@
 <Project>
   <PropertyGroup>
+    <CopperPlaySupportsObjectStudy>true</CopperPlaySupportsObjectStudy>
     <CopperPlaySupportsAdaptiveExploration>true</CopperPlaySupportsAdaptiveExploration>
     <CopperPlaySupportsWorldCoverage>true</CopperPlaySupportsWorldCoverage>
     <CopperPlaySupportsCheckpointPlanner>true</CopperPlaySupportsCheckpointPlanner>

@@ -8,7 +8,7 @@ internal static class MapBenchmark
     // Clip the fixed border and instrument panel. Coordinates supplied here
     // are local observations of Stryx's feet, never camera or world offsets.
     const int Left=262,Top=32,Width=632,Height=142;
-    static int[] Scene(LightweightA500Machine m)
+    internal static int[] Scene(LightweightA500Machine m)
     {
         int[] pixels=new int[Width*Height];
         for(int y=0;y<Height;y++)

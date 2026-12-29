@@ -98,3 +98,32 @@ The map cannot establish which neighboring cells are reachable.
 Keep the output private because the SVG embeds game imagery. This measures
 mapping of existing routes. No key search or automatic player recognition
 is involved.
+
+## Object interaction benchmark
+
+Use the same build with `--objects` and a new output directory. Supply
+snapshots 3291, 3292, 4437, 8893 and 14412. Each pickup study starts at
+a fresh local root. The host supplies the player position, a same-floor
+search band, the active inventory slot, rightward approach timings and
+two possible buttons. The detector compares the initial scene with a
+second crop eight fields later, then tests the nearest candidate ahead.
+It receives no target coordinates or expected icon during the search.
+
+| Start | First linked move | Paired experiments | Simulated fields |
+|---|---|---:|---:|
+| 3291 | Right 51, F1 6, release 35 | 12 | 4,776 |
+| 4437 | Right 32, F1 6, release 35 | 2 | 584 |
+
+Each pair includes two independent runs with the selected button and
+two with that interval replaced by release. The final 10 fields form
+the observation tail. The table excludes the second discovery crop and
+the subsequent checkpoint planner verification. The planner retries
+each learned move from the original root after a JSON round trip.
+Only after that does the benchmark compare the new inventory fingerprint
+against the separately recorded red-blue item and dome examples.
+
+The private outputs are `objects-3291.json`, `objects-4437.json` and
+`upper.json`. The last file lists candidates at checkpoint 14412. The
+small blue square ranked fourth of 32 in the sample. Its known screen
+position is used only to evaluate detection. No interaction with that
+square or Lifeforce key discovery is established by this benchmark.

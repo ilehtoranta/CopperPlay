@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Superfrog 1–1 · Passage discovery</title>
+<style>
+*{box-sizing:border-box}body{margin:24px auto;width:min(94%,1152px);background:#0d1520;color:#e8f4ff;font:15px/1.5 system-ui}
+header,.bar,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+small,output{font:600 13px monospace;color:#76e7c9;letter-spacing:.04em}
+h1{font-size:clamp(22px,3vw,34px);letter-spacing:-.04em;margin:4px 0}
+#stat{color:#8fe8ce;font-weight:600}p,footer{color:#bbcadc}a{color:#8fe8ce}
+#map{margin:16px 0;position:relative;background:#182434;border-radius:12px;padding:0}
+#level{display:block;width:100%}button{font:inherit;background:#253952;color:#eff5ff;border:1px solid #53677d;border-radius:8px;cursor:pointer;padding:7px 12px}
+button:hover{background:#374f69}button.chosen{color:#081f20;background:#78e1c7}
+nav{justify-content:flex-start}.marker{position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #102333;background:#ffcd76;color:#152032;font:bold 13px monospace;width:26px;height:26px;padding:0}
+.marker.found{background:#78e1c7;z-index:1}.marker.chosen{outline:2px solid white;z-index:2}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+section{padding:10px;background:#1c2b3d;border-radius:10px}section img{width:100%;image-rendering:pixelated;display:block;margin-top:8px}
+input{flex:1;min-width:80px;accent-color:#76e7c9}.bar{margin:12px 0}#detail{min-height:24px}
+</style>
+<header><div><small>COPPERPLAY / PASSAGE DISCOVERY</small><h1>Superfrog · Magic Woods 1–1</h1></div><div id="stat"></div></header>
+<div id="map"><img id="level" alt="Mosaic of recorded play with numbered probe markers"></div>
+<nav id="tabs"></nav>
+<p id="detail"></p>
+<div class="pair">
+<section><small>CONTROL · NO INPUT</small><img id="idle" alt="Neutral control"></section>
+<section><small>EXPERIMENT · <span id="held"></span></small><img id="action" alt="Action trial"></section>
+</div>
+<div class="bar"><button id="prev" aria-label="Previous">−</button><input id="frame" aria-label="Elapsed fields" type="range" min="0"><button id="next" aria-label="Next">+</button><output id="field"></output></div>
+<footer>Choose a trial and move the slider to compare the same instant from a shared checkpoint. Green markers show detected openings. Amber markers show unconfirmed clues. Unseen regions remain blank.</footer>
+<p id="checks"></p>
+<p>The controller uses a repeating run and jump pattern with rollback. It estimates the player's position from the camera center. The <a href="https://dream17.abime.net/xtra_superfrog_map1-1.png">Dream17 reference</a> was used for scoring after the probes ran.</p>
+<script>
+const data=@@DATA@@,rows=data.evidence,$=id=>document.getElementById(id);
+$("stat").textContent=rows.filter(v=>v.outcome==="Opened").length+" openings · "+rows.length+" trials";
+$("checks").textContent=data.exact+" exact camera positions · "+data.bad+" mismatches · "+data.ambiguous+" ambiguous matches · "+data.unplaced+" unplaced frames";
+$("level").src="data:image/png;base64,"+data.map;
+let index=0;
+function update(){
+ const row=rows[index],frame=row.frames[+$("frame").value];
+ for(const key of ["idle","action"])$(key).src="data:image/png;base64,"+frame[key];
+ let elapsed=0,held="START";
+ for(const part of row.inputs){if(frame.field>elapsed)held=part.Held.join(" + ")||"coast";elapsed+=part.Fields}
+ $("held").textContent=held.toUpperCase();$("field").textContent="Field "+frame.field+" / "+elapsed;
+}
+function select(i){
+ index=i;const row=rows[i],p=row.point;
+ document.querySelectorAll("button[data-i]").forEach(b=>b.classList.toggle("chosen",+b.dataset.i===i));
+ $("frame").max=row.frames.length-1;$("frame").value=Math.floor(row.frames.length*.75);
+ $("detail").textContent="Checkpoint "+row.field+" · "+row.clue+" · "+(row.outcome==="NoOpening"?"No opening":row.outcome)+" · Reference ("+(p.X+data.originX)+", "+(p.Y+data.originY)+") · "+row.inputs.map(s=>(s.Held.join("+")||"coast")+" × "+s.Fields).join(" → ");
+ update();
+}
+rows.forEach((v,i)=>{
+ for(const target of ["map","tabs"]){
+ const b=document.createElement("button");b.dataset.i=i;b.onclick=()=>select(i);b.textContent=String(i+1);
+ if(target==="tabs")b.textContent+=" · "+v.clue;
+ else{
+  b.className="marker"+(v.outcome==="Opened"?" found":"");
+  b.style.left=(v.point.X-data.Left)*100/data.Width+"%";b.style.top=(v.point.Y-data.Top)*100/data.Height+"%";
+  if(rows.slice(0,i).some(r=>Math.hypot(r.point.X-v.point.X,r.point.Y-v.point.Y)<data.Width*.04)){
+   b.style.marginTop="26px";b.style.boxShadow="0 -17px 0 -11px #ffcd76";
+  }
+ }
+ $(target).appendChild(b);
+ }
+});
+$("frame").oninput=update;
+$("prev").onclick=()=>{$("frame").stepDown();update()};$("next").onclick=()=>{$("frame").stepUp();update()};
+if(rows.length)select(0);else document.querySelectorAll(".bar,.pair").forEach(n=>n.style.display="none");
+</script></html>

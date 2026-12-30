@@ -81,3 +81,33 @@ var leads = graph.Explain("north-entry-open").ToArray();
 The field budget covers two active runs and two equal-duration controls. Insufficient budget returns null. Divergent replay or a changed shared prefix rejects the trial. Unstable observations and drifting controls are inconclusive. An effect supports the tested action in its particular context. A consumed item alone creates no new progression fact. Contrasted prerequisites have a successful context and a no-effect comparison missing just that fact. Other hidden differences are still possible. Missing evidence never proves that an item is mandatory, a passage is impossible, or the game is complete.
 
 See [dependency graph tests](../CopperPlay.Tests/DependencyGraphTests.cs) for a simulator callback, alternatives, scoped restore and blocked-site retries.
+
+## Learning activation sequences and verifying entrances
+
+Use `InteractionSequenceSearch` to test alternative timings, positions, equipment and controls at a site. Each `DependencyOption` supplies the exact source checkpoint, site, family, action and observed facts. Use separate checkpoints or explicit approach inputs for different orientations and inventory states. Keep the same scope only while the control names, observations and game build stay compatible.
+
+```csharp
+var search = new InteractionSequenceSearch(scope, controls);
+InputSegment Hold(string key, int duration) => new([key], duration, 0, 0);
+InputSegment Wait(int duration) => new([], duration, 0, 0);
+var menu = InteractionSequenceSearch.Expand(option,
+    [[], [Hold("left", 3), Wait(4)], [Hold("right", 3), Wait(4)]],
+    [Hold("use", 5), Hold("use", 15), new(["use", "up"], 8, 0, 0)],
+    [[Hold("up", 12), Wait(24), Wait(12)], [Wait(30), Wait(12)]],
+    Hold("right", 10));
+var next = search.Next(menu, remainingFields, candidateLimit: 80);
+if (next != null && search.Probe(next, originPicture, remainingFields, simulate) is {} trial)
+{
+    remainingFields -= trial.Result.Fields;
+    if (trial.Result.Response.State == MechanismState.Verified)
+        QueueForReplay(trial.Sequence.Option.Source, trial.Sequence.Route(trial.Result.Access));
+}
+```
+
+* The menu combines each approach with one activation segment, a follow-through and a final movement test. Set all controls explicitly per segment. Include at least two observations of the expected destination before the movement test. Use at most eight segments total. `Next` considers only the requested prefix of the menu. Rotate larger menus in the host. A null result means no eligible plan in that prefix and budget.
+* The simulator restores the exact source and returns a `PassageFrame[]` with the initial frame and one observation per segment. Use the same coordinates within each zone. Set `Aligned` only when the player is in position immediately before activation. Set `Safe` false for an unsafe trajectory. Use a null actor or zone when uncertain. A zone identifies a particular side of a boundary or a recognized destination. A camera registration failure alone cannot identify a room.
+* `MechanismStateTracker` compares reliable paired observations. Supply stable, target-local signatures for any available visual, audio, inventory, interface and movement channels. Use null for missing signals. Supply explicit enabled or rejected evidence only when independently recognizable. A sound or inventory change alone can yield a response. Two consecutive differential enabled readings support activation. An observed reversal can reveal a temporary effect.
+* `PassageVerification.Test` runs each plan twice with activation and twice with just that segment replaced by an equal wait. A stable destination requires two more replays omitting the final movement. The actor must move relative to both the arrival and the idle control. Reserve six runs up front, debit actual fields and account separately for any interrupted work. If the omitted-activation route crosses, the returned route uses the wait. Neither route includes the diagnostic movement.
+* Save the search with `Save()` and resume with `InteractionSequenceSearch.Restore(scope, controls, archive)`. Results guide future timing choices and retries. Only an independently reproduced route should update the host's world graph or supply a witnessed arrival to `DependencyGraph.Observe`. An observed arrival does not establish that the equipped item is required.
+
+See the [interaction sequence tests](../CopperPlay.Tests/InteractionSequenceTests.cs) for replay comparisons, lost actors, temporary effects and archive restoration.

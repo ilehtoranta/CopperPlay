@@ -5,6 +5,8 @@ It has no package or project dependencies. The host owns the simulator, actions,
 observations, scoring and any final commit. The DLL performs no file, network,
 emulator or remote model operations. See [Learning navigation](https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.6.1/CopperPlay/NAVIGATION.md) for the local sensory model and offline evaluation.
 
+For checkpoint-based exploration across multiple routes, see the [survey adapter guide](EXPLORATION.md).
+
 See [cold search and outcome recognition](https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.6.1/ColdSearch.md) for the experimental replay workflow.
 
 See [encounter learning](https://github.com/ilehtoranta/CopperPlay/blob/copperplay-v0.6.1/CopperPlay/ENCOUNTERS.md) for the limits of object attribution.

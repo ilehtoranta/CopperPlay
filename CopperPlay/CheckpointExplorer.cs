@@ -24,6 +24,7 @@ public record SurveyArchive(int Version, string Scope, int Width, int Height, in
 /// <summary>Maps checkpoint chains and schedules exploratory actions. Single writer per scope.</summary>
 public sealed class CheckpointExplorer(ISurveyAdapter game, int segmentLength = 32, int streamLimit = 6)
 {
+    internal ISurveyAdapter Adapter => game;
     public IReadOnlyDictionary<int, Sample> Nodes => nodes;
     public IReadOnlyList<Ticket> Orders => orders;
     public IReadOnlyCollection<WorldCoverage> Maps => worlds.Values;
@@ -179,7 +180,9 @@ public sealed class CheckpointExplorer(ISurveyAdapter game, int segmentLength = 
         used[t.Key] = used.GetValueOrDefault(t.Key) + 1;
     }
 
-    public IEnumerable<Choice> Rank()
+    public IEnumerable<Choice> Rank() => Rank(false);
+
+    internal IEnumerable<Choice> Rank(bool includeVisited)
     {
         var recentAreas = Orders.TakeLast(12).Select(t => Nodes.GetValueOrDefault(t.Id)?.Area).ToHashSet();
         var recent = Orders.TakeLast(30).Select(t => t.Key).ToHashSet();
@@ -194,7 +197,7 @@ public sealed class CheckpointExplorer(ISurveyAdapter game, int segmentLength = 
                 if (count >= 3 || recent.Contains(e.Key)) continue;
                 if (children.TryGetValue(n.Id, out var kids) && kids.Any(c => game.Tried(n, e, c))) continue;
                 var cell = worlds[n.Area].At(n.Id, new(g.X, g.Y));
-                if (cell.Visits > 0) continue;
+                if (!includeVisited && cell.Visits > 0) continue;
                 double value = g.Weight + 1 + 1.0 / (1 + cell.Views)
                     - (recentAreas.Contains(n.Area) ? 2 : 0) - count * 4
                     - 2 * Math.Log(1 + history.GetValueOrDefault(e.Key));

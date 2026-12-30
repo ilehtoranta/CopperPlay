@@ -58,3 +58,26 @@ For controlled experiments, call `Select` before delivery. If `TargetAt` returns
 Persist both `survey.Save()` and `learner.Save()` in the same snapshot. Restore the survey first, then call `InteractionExplorer.Restore` with it and the matching learning archive. Keep observations in insertion order. Use a distinct scope when changing crops, HUD definitions, controls or game builds. The host owns storage and simulator access.
 
 See [survey learning tests](../CopperPlay.Tests/SurveyLearningTests.cs) for executable examples.
+
+## Learning dependencies
+
+`CopperPlay.Survey.DependencyGraph` connects observed acquisitions to the places and actions where capabilities may matter. Use one graph per game, observation scheme and control configuration. Store it alongside the matching survey. It has no emulator, filesystem or model dependencies.
+
+1. Construct a `DependencyOption` with an exact checkpoint ID, stable site identifier, mechanism family, action and relevant visible facts. The site should include enough position information to distinguish two mechanisms in one view. Give alternative interactions distinct action names.
+2. Use `Observe` to record a witnessed change on a parent-child route, such as a persistent new slot appearance from `ObservableState.Changes`. Supply the facts after the change, the destination checkpoint and a unique evidence reference. Exclude timers and incidental animation. An observed acquisition can be a previously owned item.
+3. Use `Rank` to score available options. Higher scores favor previously unsuccessful sites with new capabilities and untested sites similar to successful ones. An action that consumed a capability elsewhere gets a penalty when it has no predicted benefit. The host can add travel and safety costs before selecting the highest score.
+4. For a selected option, call `Probe` with its exact origin picture, input segments and the index of the activation segment. Each callback must restore the same checkpoint and return one digest per segment plus two independently measured endpoint readings. Preserve all relevant pre-existing facts in those readings. Supply a fact for a measured effect such as a barrier opening. Set Reliable to false if the effect cannot be judged. The host should verify that the action reached its target before counting a miss.
+5. Use `Producers(fact)` to find evidence by location. `Explain(fact)` follows possible suppliers backwards with cycle and depth limits. Verify reachability from the current save before composing a route. Persist with `Save()` and `DependencyGraph.Restore(scope, archive)`.
+
+```csharp
+var graph = new DependencyGraph(scope);
+graph.Observe(new(10, "shelf", "cache", "take", []), 11, ["item-A"], "slot-change-11");
+var use = new DependencyOption(27, "north-entry", "gate", "activate", ["item-A"]);
+var trial = graph.Probe(use, originPicture, "trial-27", plan, activationIndex,
+    controls, fieldBudget, simulate);
+var leads = graph.Explain("north-entry-open").ToArray();
+```
+
+The field budget covers two active runs and two equal-duration controls. Insufficient budget returns null. Divergent replay or a changed shared prefix rejects the trial. Unstable observations and drifting controls are inconclusive. An effect supports the tested action in its particular context. A consumed item alone creates no new progression fact. Contrasted prerequisites have a successful context and a no-effect comparison missing just that fact. Other hidden differences are still possible. Missing evidence never proves that an item is mandatory, a passage is impossible, or the game is complete.
+
+See [dependency graph tests](../CopperPlay.Tests/DependencyGraphTests.cs) for a simulator callback, alternatives, scoped restore and blocked-site retries.

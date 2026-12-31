@@ -137,3 +137,30 @@ if (next != null && search.Probe(next, originPicture, remainingFields, simulate)
 * Save the search with `Save()` and resume with `InteractionSequenceSearch.Restore(scope, controls, archive)`. Results guide future timing choices and retries. Only an independently reproduced route should update the host's world graph or supply a witnessed arrival to `DependencyGraph.Observe`. An observed arrival does not establish that the equipped item is required.
 
 See the [interaction sequence tests](../CopperPlay.Tests/InteractionSequenceTests.cs) for replay comparisons, lost actors, temporary effects and archive restoration.
+
+## Guarded interactions
+
+Use `ThreatResponseSearch` before testing an exposed mechanism. The adapter supplies the exact source checkpoint, the site, threat family, visible facts, legal actions and a way to observe the player and threat. Reuse the same scope only while the controls and observations remain compatible.
+
+```csharp
+var defenses = new ThreatResponseSearch(scope, controls);
+var option = new DependencyOption(source, site, family, "dodge", facts);
+var dodge = new DefensePlan(option, DefenseKind.Evade,
+    [Hold("left", 5), Hold("jump", 12), Wait(30), Wait(20)], First: 1, Count: 1, Window: 2);
+var counter = new DefensePlan(option with { Action = "counter" }, DefenseKind.Counter,
+    [Hold("left", 5), Hold("fire", 8), Wait(34), Wait(20)], First: 1, Count: 1, Window: 2, Cost: 1);
+var plan = defenses.Next([dodge, counter], remainingFields, maxCost: 1);
+if (plan != null && defenses.Probe(plan, originPicture, remainingFields, simulateDefense, maxCost: 1) is {} result)
+{
+    remainingFields -= result.Fields;
+    if (result.Protected) QueueApproach(result.Plan.Option.Source, result.Plan.Inputs, result.Endpoint);
+}
+```
+
+* Each trial restores the same checkpoint four times. Two runs use the proposed inputs. The other two replace only the defense segments starting at `First` with equal waits. Leave the approach, recovery and observation timings unchanged. Supply an initial `ThreatFrame` and one per segment. Include any damage during a segment in its reading, even if the player subsequently heals. Use the same coordinate system to assess readiness across camera motion.
+* `Window` is the index of the first segment whose endpoint must be safe and ready to interact. Include at least two such endpoints. Set `Ready` only with evidence of a stable, usable position. Lost tracking, a fall or an occluded entrance cannot establish readiness.
+* Track the same threat in both branches. Use `Unknown` when visibility is uncertain and `Clear` when the watched area is visibly empty. Reserve `Disabled` for direct evidence such as a disabling animation followed by sustained absence. Neutralization requires a counter, a disabled target throughout the observation window and a visible target in the comparison. Avoidance requires measured damage in the comparison. Neither result establishes a permanent change or a door opening.
+* `Cost` is the adapter's declared resource expense. The default allowance is zero. Compare a stable `Resources` signature covering everything to preserve, excluding only explicitly allowed expenditure. `Next` favors cheaper options and learns timing preferences from similar encounters. Cap the menu and field budget in the host. Save and restore with `Save()` and `ThreatResponseSearch.Restore(scope, controls, archive)`.
+* Replay the exact successful plan from its source and compare the endpoint digest before rotating the resulting checkpoint into `InteractionSequenceSearch`. Recheck player safety during the mechanism test. Persist the defense and passage evidence separately.
+
+See the [threat response tests](../CopperPlay.Tests/ThreatResponseTests.cs) for matched controls, inventory loss, damage, ambiguous disappearance, and bounded replay.

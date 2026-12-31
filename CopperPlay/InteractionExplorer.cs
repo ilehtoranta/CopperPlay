@@ -7,13 +7,16 @@ public interface IInteractionAdapter : ISurveyAdapter
     IEnumerable<InteractionAction> Actions(Sample source, ObjectPatch target, IReadOnlyList<HudReading> hud);
 }
 
-public sealed record SurveyEvidence(int Id, ObjectPatch Target, string Move, ObjectEffect Effect);
+public sealed record SurveyEvidence(int Id, ObjectPatch Target, string Move, ObjectEffect Effect)
+{
+    public string? GainedFact { get; init; }
+}
 public sealed record LearningArchive(int Version, string Scope, int Width, int Height, int Grid,
     SurveyObservation[] Frames, SurveyEvidence[] Evidence);
 
 /// <summary>Optional scheduling layer over one checkpoint survey. Use the same survey's
 /// Record after delivery. No credits for progress, pickups or goal completion are issued here.</summary>
-public sealed class InteractionExplorer
+public sealed partial class InteractionExplorer
 {
     readonly CheckpointExplorer survey;
     readonly IInteractionAdapter adapter;
@@ -59,6 +62,7 @@ public sealed class InteractionExplorer
         State.Observe(n.Id, n.Parent, observation.Hud);
         var place = World.Observe(n, observation.Anchors, State.Context(n.Id));
         frames.Add(n.Id, observation);
+        IndexTransitions(n);
         foreach (var shape in observation.Objects.Select(p => p.Shape).Distinct())
             frequency[shape] = frequency.GetValueOrDefault(shape) + 1;
         foreach (var (patch, action) in actions)
@@ -90,10 +94,14 @@ public sealed class InteractionExplorer
             !World.Describe(pixels).SequenceEqual(frames[id].Anchors) ||
             ObjectDiscovery.Patch(pixels, adapter.Width, target.Position, target.Width, target.Height) != target.Shape)
             throw new ArgumentException("Wrong study or target.");
-        if (!study.Step(adapter.Scope, id, pixels, limits, p => p == target ? probes : [], simulate, cancel))
+        var slot = Slot(choice.Exit.Goal.Move);
+        if (slot != null && !slot.Matches(frames[id].Hud, study.Save().Origins.Single(o => o.Id == id).Facts))
+            throw new ArgumentException("Study inventory differs from the observed slots.");
+        if (!study.Step(adapter.Scope, id, pixels, limits, p => p == target ?
+            probes.Where(x => slot == null || x.Move.Target == choice.Exit.Goal.Move) : [], simulate, cancel))
             return null;
         var trial = study.Trials.Last();
-        Learn(new(id, target, choice.Exit.Goal.Move, trial.Effect));
+        Learn(new(id, target, choice.Exit.Goal.Move, trial.Effect) { GainedFact = slot?.Gain(trial) });
         return trial;
     }
 
@@ -102,10 +110,15 @@ public sealed class InteractionExplorer
         if (!Enum.IsDefined(item.Effect) || !candidates.TryGetValue(item.Id, out var list))
             throw new InvalidDataException("Unknown evidence.");
         var c = list.Single(x => x.Exit.Goal.Move == item.Move && TargetAt(item.Id, x.Exit.Key) == item.Target);
+        if (item.GainedFact != null &&
+            (item.Effect is not (ObjectEffect.InventoryChange or ObjectEffect.Linked) ||
+             Slot(item.Move) is not {} slot || !slot.Occupied(item.GainedFact) ||
+             !frames[item.Id].Hud.Any(h => h.Kind == ChannelKind.Slot && h.Name == slot.Name && h.Appearance == slot.Empty)))
+            throw new InvalidDataException("Incompatible inventory evidence.");
         var key = (item.Id, c.Exit.Key);
-        if (evidence.GetValueOrDefault(key)?.Effect == ObjectEffect.Linked) return;
+        if (evidence.TryGetValue(key, out var previous) && Strong(previous)) return;
         evidence[key] = item;
-        if (item.Effect == ObjectEffect.Linked)
+        if (Strong(item))
         {
             var binding = (item.Target.Shape, item.Move);
             links[binding] = links.GetValueOrDefault(binding) + 1;
@@ -123,7 +136,7 @@ public sealed class InteractionExplorer
         {
             if (change.From.Kind != ChannelKind.Slot || !candidates.TryGetValue(change.Before, out var options)) continue;
             var matches = options.Where(c => adapter.Tried(c.Source, c.Exit, survey.Nodes[change.After])).Take(2).ToArray();
-            if (matches.Length == 1)
+            if (matches.Length == 1 && Slot(matches[0].Exit.Goal.Move) == null)
                 hints.Add((targets[(change.Before, matches[0].Exit.Key)].Shape, matches[0].Exit.Goal.Move));
         }
         var shapeAttempts = new Dictionary<(string, string), int>();
@@ -143,11 +156,15 @@ public sealed class InteractionExplorer
                 if (used.ContainsKey(key)) continue;
                 var patch = targets[(id, key)];
                 var binding = (patch.Shape, c.Exit.Goal.Move);
-                var outcome = evidence.GetValueOrDefault((id, key))?.Effect;
-                if (outcome == ObjectEffect.Unchanged) continue;
+                var result = evidence.GetValueOrDefault((id, key));
+                if (result?.Effect == ObjectEffect.Unchanged) continue;
+                var status = Assess(c);
+                if (status is PickupStatus.Moving or PickupStatus.NoGain) continue;
                 // Single sightings often include transient actors. Prefer repeated but
                 // uncommon features over both one-off effects and wallpaper.
-                double score = c.Score + (outcome == ObjectEffect.Linked ? 10 : 0)
+                double score = c.Score + (result != null && Strong(result) ? 10 : 0)
+                    - (status == PickupStatus.RepeatedPattern ? 5 : 0)
+                    + (status == PickupStatus.InventoryOnly ? 4 : 0)
                     + (links.ContainsKey(binding) ? 2 : 0) + (hints.Contains(binding) ? 1 : 0)
                     - (frequency[patch.Shape] == 1 ? 2 : Math.Log(1 + frequency[patch.Shape]) * .45)
                     - 2 * Math.Log(1 + shapeAttempts.GetValueOrDefault(binding));
@@ -160,11 +177,12 @@ public sealed class InteractionExplorer
     {
         var recent = survey.Orders.TakeLast(40).Where(t => frames.ContainsKey(t.Id))
             .Select(t => World.Locations[t.Id].Place).ToHashSet();
-        foreach (var c in survey.Rank(true))
+        foreach (var c in survey.Rank(true, PassageKey))
         {
             int id = c.Source.Id;
             if (!frames.ContainsKey(id)) { yield return c; continue; }
             var goal = c.Exit.Goal;
+            if (Traversed(c)) continue;
             bool seen = World.Visited(id, goal.X, goal.Y, State.Context(id));
             yield return c with { Score = c.Score - (seen ? 6 : 0) - (recent.Contains(World.Locations[id].Place) ? 3 : 0) };
         }
@@ -182,7 +200,8 @@ public sealed class InteractionExplorer
 
     public Ticket TicketFor(Choice best, int episode, int latest)
     {
-        int attempt = survey.Orders.Count(t => t.Key == best.Exit.Key);
+        var key = PassageKey(best.Source.Id, best.Exit.Key);
+        int attempt = survey.Orders.Count(t => PassageKey(t.Id, t.Key) == key);
         return new(best.Source.Id, best.Exit.Key, adapter.Guide(best.Source, best.Exit, attempt), episode, latest);
     }
 

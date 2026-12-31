@@ -182,10 +182,12 @@ public sealed class CheckpointExplorer(ISurveyAdapter game, int segmentLength = 
 
     public IEnumerable<Choice> Rank() => Rank(false);
 
-    internal IEnumerable<Choice> Rank(bool includeVisited)
+    internal IEnumerable<Choice> Rank(bool includeVisited, Func<int,string,string>? identify = null)
     {
         var recentAreas = Orders.TakeLast(12).Select(t => Nodes.GetValueOrDefault(t.Id)?.Area).ToHashSet();
-        var recent = Orders.TakeLast(30).Select(t => t.Key).ToHashSet();
+        string Key(Ticket t) => identify?.Invoke(t.Id, t.Key) ?? t.Key;
+        var counts = identify == null ? used : Orders.GroupBy(Key).ToDictionary(g => g.Key, g => g.Count());
+        var recent = Orders.TakeLast(30).Select(Key).ToHashSet();
         var origins = Orders.TakeLast(25).Select(t => t.Id).ToHashSet();
         foreach (var n in Nodes.Values)
         {
@@ -193,8 +195,9 @@ public sealed class CheckpointExplorer(ISurveyAdapter game, int segmentLength = 
             foreach (var e in n.Exits)
             {
                 var g = e.Goal;
-                int count = used.GetValueOrDefault(e.Key);
-                if (count >= 3 || recent.Contains(e.Key)) continue;
+                string key = identify?.Invoke(n.Id, e.Key) ?? e.Key;
+                int count = counts.GetValueOrDefault(key);
+                if (count >= 3 || recent.Contains(key)) continue;
                 if (children.TryGetValue(n.Id, out var kids) && kids.Any(c => game.Tried(n, e, c))) continue;
                 var cell = worlds[n.Area].At(n.Id, new(g.X, g.Y));
                 if (!includeVisited && cell.Visits > 0) continue;

@@ -20,8 +20,9 @@ public class SurveyLearningTests
         return Enumerable.Range(0, W * H).Select(i => world[i / W * 160 + i % W + offset]).ToArray();
     }
 
-    sealed class Adapter : IInteractionAdapter
+    sealed class Adapter : IPickupAdapter
     {
+        public PickupSlot? Pickup(string move) => move == "touch" ? new("hand", HudReading.Slot("hand", [0], 1).Appearance) : null;
         public int Width => W;
         public int Height => H;
         public int Grid => 16;
@@ -114,8 +115,10 @@ public class SurveyLearningTests
         Assert.Throws<ArgumentException>(() => SurveyObservation.Capture(g, sample, Picture(), W, [], Node(7), Picture()));
     }
 
-    [Fact]
-    public void ReplaysControlledExperimentAndRestoresContextSpecificChoices()
+    [Theory]
+    [InlineData(true, ObjectEffect.Linked, PickupStatus.LinkedPickup)]
+    [InlineData(false, ObjectEffect.InventoryChange, PickupStatus.InventoryOnly)]
+    public void ReplaysControlledExperimentAndRestoresContextSpecificChoices(bool disappears, ObjectEffect effect, PickupStatus status)
     {
         var survey = new CheckpointExplorer(new Adapter());
         var learner = new InteractionExplorer(survey);
@@ -131,25 +134,76 @@ public class SurveyLearningTests
         var first = learner.Select()!;
         Assert.Equal(1, first.Source.Id);
         var study = new ObjectStudy(Scope, "map", W, H, ["touch"], 3);
-        study.Observe(Scope, new(1, "origin", new("map", ["empty"]), 0, 0), new("map", new(0, 0), []), scene, Picture());
+        string Fact(int value) => "hand/" + HudReading.Slot("hand", [value], 1).Appearance;
+        study.Observe(Scope, new(1, "origin", new("map", [Fact(0)]), 0, 0), new("map", new(0, 0), []), scene, Picture());
         ObjectProbe probe = new(new("touch", [], [new(["touch"], 4, 0, 0), new([], 3, 0, 0)]), 0);
         var runs = new List<bool>();
         ObjectTrace Simulate(int id, InputSegment[] inputs)
         {
             bool touch = inputs[0].Held.Length > 0;
             runs.Add(touch);
-            var view = new CheckpointView("map", [touch ? "item" : "empty"]);
-            var pixels = Picture(item: !touch);
+            var view = new CheckpointView("map", [Fact(touch ? 1 : 0)]);
+            var pixels = Picture(item: !touch || !disappears);
             return new(new("origin", [touch ? "a" : "b", touch ? "c" : "d"], view, view), pixels, pixels);
         }
         var result = learner.Probe(first, study, scene, new(4, 100, 4, 1), [probe], Simulate);
-        Assert.Equal(ObjectEffect.Linked, result!.Effect);
+        Assert.Equal(effect, result!.Effect);
         Assert.Equal([true, false, true, false], runs);
         survey.Record(learner.TicketFor(first, 1, 3));
         var archive = JsonSerializer.Deserialize<LearningArchive>(JsonSerializer.Serialize(learner.Save()))!;
         var restored = InteractionExplorer.Restore(survey, archive);
         Assert.Equal(3, restored.Pick(2, 3)!.Id);
-        Assert.Equal(ObjectEffect.Linked, Assert.Single(restored.Evidence).Effect);
+        Assert.Equal(effect, Assert.Single(restored.Evidence).Effect);
+        Assert.Equal(status, restored.Assess(first));
+        var slot = new Adapter().Pickup("touch")!;
+        Assert.Null(slot.Gain(result with { Removed = [Fact(2)] }));
+        Assert.Null(slot.Gain(result with { Added = [Fact(1), "pack/other"] }));
+        Assert.Null(slot.Gain(result with { Added = [Fact(0)] }));
+        Assert.Null(slot.Gain(result with { Effect = ObjectEffect.Uncertain }));
         Assert.Throws<InvalidDataException>(() => InteractionExplorer.Restore(survey, archive with { Scope = new('B', 64) }));
+    }
+
+    [Fact]
+    public void RegisteredMovementAndRepeatedTilesAreDifferentRisks()
+    {
+        var survey = new CheckpointExplorer(new Adapter());
+        var learner = new InteractionExplorer(survey);
+        survey.Add(Node(0));
+        var frame = SurveyObservation.Capture(learner.World, Node(1, 0) with { Area = 0 },
+            Picture(), W, [HudReading.Slot("hand", [0], 1)], Node(0), Picture());
+        var p = Assert.Single(frame.Objects);
+        var shifted = p with { Position = new(p.Position.X + 8, p.Position.Y) };
+        for (int i = 1; i <= 3; i++)
+        {
+            survey.Add(Node(i, i-1));
+            learner.Observe(frame with { Id = i, Parent = i-1, Objects = i == 1 ? [p] : i == 2 ? [shifted] : [p, shifted] });
+        }
+        Assert.Equal(2, learner.Investigations().Count());
+        Assert.All(learner.Investigations(), c => Assert.Equal(PickupStatus.RepeatedPattern, learner.Assess(c)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PassageMemorySurvivesRestoreAndSeparatesDirectionAndInventory(bool safe)
+    {
+        var survey = new CheckpointExplorer(new Adapter());
+        var learner = new InteractionExplorer(survey);
+        for (int i = 1; i <= 5; i++)
+        {
+            var n = Node(i, i == 2 ? 1 : -1) with {
+                Actor = new(i == 2 ? 66 : 18, 30),
+                Safe = i != 2 || safe,
+                Exits = i == 2 ? [] : [new("alias" + i, new("Gap", 66, 30, i == 4 ? "back" : "go", 1))]
+            };
+            survey.Add(n);
+            learner.Observe(SurveyObservation.Capture(learner.World, n, Picture(), W,
+                [HudReading.Slot("hand", [i == 5 ? 1 : 0], 1)], null, null));
+        }
+        var restored = InteractionExplorer.Restore(survey, learner.Save());
+        Assert.Equal(safe ? 1 : 0, restored.TraversedPassages);
+        Assert.Equal(safe ? new[]{4,5} : new[]{3,4,5}, restored.Movement().Select(c => c.Source.Id));
+        survey.Record(new(1, "alias1", "go", 1, 5));
+        Assert.Equal([4,5], restored.Movement().Select(c => c.Source.Id));
     }
 }

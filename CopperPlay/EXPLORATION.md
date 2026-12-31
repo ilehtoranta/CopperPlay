@@ -55,6 +55,32 @@ if (choice != null)
 
 For controlled experiments, call `Select` before delivery. If `TargetAt` returns a patch, initialize an `ObjectStudy` with the same scope, checkpoint ID, crop and an independently captured aligned second observation. Call `Probe` with the proposed action, its input plans, a bounded budget and the host's checkpoint simulator. ObjectStudy repeats the active and omitted-input runs twice each. A null result means no eligible trial ran. Use the resulting effect to decide whether to enqueue, defer or filter the proposal. A linked result supports an association. Independently validate the goal and the route before accepting it.
 
+### Inventory checks and passage memory
+
+Implement `IPickupAdapter.Pickup(move)` for collection inputs. Return a
+`PickupSlot` with the channel name and the empty appearance measured by
+`HudReading.Slot`. Return null for other inputs. Set `CheckpointMove.Target`
+to the move name and supply exactly one `name/appearance` fact per displayed
+slot at the origin and both tails of every simulation. Keep meters separate.
+
+Call `Assess(choice)` after `Probe`. Only forward a pickup route for
+`InventoryOnly` or `LinkedPickup`. Both require repeated action and omission
+runs, stable readings, an unchanged control and exactly one empty-to-occupied
+slot change. Only the latter links the change to a unique altered patch.
+The host still needs independent evidence to identify a specific quest item.
+Older trials without slot evidence cannot teach pickup shapes.
+
+Before a probe, the explorer skips unique shapes moving relative to the
+registered background and lowers the priority of duplicated patterns.
+These are local heuristics. A moving collectible can be missed and a
+stationary enemy can still be tested.
+
+Movement groups attempts by registered place, half-grid target cell, kind,
+move and visible inventory. A safe matching input ending near a previously
+distant target in the same registered view and inventory closes that approach.
+Failed approaches share a cooldown. Restore rebuilds these decisions from
+the recorded samples, observations and orders.
+
 Persist both `survey.Save()` and `learner.Save()` in the same snapshot. Restore the survey first, then call `InteractionExplorer.Restore` with it and the matching learning archive. Keep observations in insertion order. Use a distinct scope when changing crops, HUD definitions, controls or game builds. The host owns storage and simulator access.
 
 See [survey learning tests](../CopperPlay.Tests/SurveyLearningTests.cs) for executable examples.

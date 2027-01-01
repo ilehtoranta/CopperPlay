@@ -55,6 +55,56 @@ if (choice != null)
 
 For controlled experiments, call `Select` before delivery. If `TargetAt` returns a patch, initialize an `ObjectStudy` with the same scope, checkpoint ID, crop and an independently captured aligned second observation. Call `Probe` with the proposed action, its input plans, a bounded budget and the host's checkpoint simulator. ObjectStudy repeats the active and omitted-input runs twice each. A null result means no eligible trial ran. Use the resulting effect to decide whether to enqueue, defer or filter the proposal. A linked result supports an association. Independently validate the goal and the route before accepting it.
 
+### World topology, saturation and strategic advice
+
+After observing checkpoints, call `learner.Topology()` for an offline snapshot
+or `learner.Strategy(limit: 8, eligible: Allowed)` for a map and a shortlist.
+Use the same thread for observation and selection. Rebuild snapshots when new
+evidence arrives. Restoring both journals also restores the inputs to this analysis.
+
+Each safe actor position belongs to a grid cell in its local map and displayed
+inventory context. Cell IDs are representative checkpoint IDs. `map.At(id)`
+looks up a checkpoint. `map.Component(cell.Id)` gives weak connectivity.
+`map.Route(a.Id, b.Id)` searches only observed directions. An empty route means
+the same cell and null means no known route. Each link retains an example
+checkpoint pair and its input. Different witnesses may come from different
+branches. Replay from the actual source before trusting a multi-link route.
+Disconnected components can reflect incomplete coverage or registration cuts.
+
+`Activity(cell.Id)` counts outgoing attempts in checkpoint ID order. Discovery
+means a previously unseen directed link. Repeats, stationary results and unsafe
+outcomes increase the stagnant count. Four consecutive attempts without a new
+link lower priority. A new link resets the streak. A missing actor in an
+otherwise safe sample gives no evidence. `Pattern` also tracks unambiguous
+adapter-confirmed attempts by visual exit key and inventory. Saturated options
+remain available after fresh ones. Scores and map statistics never award goals.
+
+The host can implement `ISurveyAdvisor` with a local policy or a remote model.
+For example, given an existing interaction explorer and its underlying survey,
+
+```csharp
+var menu = learner.Strategy(limit: 8, eligible: Allowed);
+var choice = await menu.ConsultAsync(advisor, Allowed, cancellationToken);
+if (choice != null)
+{
+    // Apply host safety rules and run required paired probes before delivery.
+    var ticket = learner.TicketFor(choice, episode, latest);
+    if (TryDeliverVerified(ticket)) survey.Record(ticket);
+}
+```
+
+For asynchronous workers, serialize `menu.Brief` and retain the original
+`menu`. Return a `SurveyDecision` with the same scope and revision and a ranked
+array of distinct one-based option numbers. Call `menu.Resolve(decision, Allowed)`
+on the owning thread before delivery. An invalid reply or abstention yields
+null. The resolver rechecks current exclusions, availability and new saturation.
+Expire old menus in the host. For a local fallback, call `menu.Recommend(Allowed)`
+to favor fresh, unvisited options and diversify the last twelve orders by kind
+and move. A brief contains counts across the survey and a
+bounded selection of local links. Coordinates use the adapter's crop. Treat
+inventory IDs as anonymous within the snapshot. No provider, prompt, credentials
+or spending policy are built into the library.
+
 ### Inventory checks and passage memory
 
 Implement `IPickupAdapter.Pickup(move)` for collection inputs. Return a

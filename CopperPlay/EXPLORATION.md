@@ -164,3 +164,39 @@ if (plan != null && defenses.Probe(plan, originPicture, remainingFields, simulat
 * Replay the exact successful plan from its source and compare the endpoint digest before rotating the resulting checkpoint into `InteractionSequenceSearch`. Recheck player safety during the mechanism test. Persist the defense and passage evidence separately.
 
 See the [threat response tests](../CopperPlay.Tests/ThreatResponseTests.cs) for matched controls, inventory loss, damage, ambiguous disappearance, and bounded replay.
+
+## Recovering a long campaign
+
+The host owns storage, process control and billing. The following APIs work independently and have no emulator or service dependencies.
+
+### Request failures
+
+Call `RecoveryPolicy.Decide` with a `RecoveryIncident` for one failed operation. Set `ChargeState.Settled` only after recording the receipt and `NotCharged` only with evidence that the attempt cost nothing. Leave uncertain usage at `Unknown`. Include outstanding reservations and previous holds when checking whether the next full attempt fits.
+
+* `RetryConcise` requests a smaller answer after an unusable or truncated response. Keep the same task and output schema.
+* `Retry` covers temporary connection, rate limit and service errors. The default allows two retries with delays of five and ten seconds. A longer server delay takes precedence. A delay beyond the configured maximum requires review.
+* `Stop` respects explicit stops and insufficient allowance. `Review` blocks automatic recovery for uncertain charges, quota or authentication errors, exhausted retries and unclassified faults.
+
+Persist the operation identity, retry count and due time before waiting. Recheck cancellation, account state and available funds before **each** dispatch. Save review decisions where supervisors can see them. Never clear a pending reservation on restart.
+
+### Worker supervision
+
+Create one `CampaignWatchdog` per worker with a stable campaign and role scope. Restore its `WatchdogArchive` across supervisor restarts. Poll `Observe(now, observation)` with a timestamp from the current process only. Check both process identity (including its creation time) and an exclusive lease. A live process or held lease blocks a restart even when progress is stale. Use `Stalled` to report a worker for inspection.
+
+On `Restart`, obtain fresh observations and call `TryReserve`. Persist `Save()` atomically before launching. Recheck external controls, acquire the lease inside the worker and keep a single supervisor. Count every launch against the rolling limit. Set `DependencyReady` to false for a companion that needs another worker to be up first. Persist changes to the archive after observations as well.
+
+### Checkpoint metadata
+
+Group the authoritative manifest into stable pages, for example by checkpoint ID divided by 1,000. Include campaign, schema and page identity in the scope. Choose a version that changes on every write. Each page supports at most 65,536 entries and 64 MiB of metadata.
+
+```csharp
+var page = CheckpointIndex.Refresh(scope, manifest, cachedBytes, ReadAndVerify);
+foreach (var entry in page.Entries)
+    Register(entry.Stamp.Id, entry.Metadata);
+if (page.Changed)
+    ReplaceAtomically(CheckpointIndex.Encode(scope, page.Entries));
+```
+
+`ReadAndVerify` reads one source file and checks that its version and length still match. Only enable parallel loading if this callback is thread-safe. Removed IDs disappear on refresh. A corrupt or mismatched cache causes a rebuild from source. Validate the checkpoint ancestry and restore the selected snapshot against its recorded digest before resuming. Keep the ledger, full snapshots and replay evidence separate from the disposable index.
+
+See the [campaign recovery tests](../CopperPlay.Tests/CampaignRecoveryTests.cs) for restart limits, stop conditions, cold builds and incremental reloads.
